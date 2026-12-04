@@ -220,6 +220,12 @@ func openRecord(key, nonce []byte, product string, ciphertext, tag []byte) ([]by
 	if err != nil {
 		return nil, err
 	}
+	// cipher.AEAD.Open panics on a nonce of the wrong size, and the envelope
+	// is untrusted wire data: reject it as a failed open, never a crash.
+	if len(nonce) != gcm.NonceSize() || len(tag) != gcm.Overhead() {
+		return nil, fmt.Errorf("cases: nonce is %d bytes and tag is %d bytes, want %d and %d",
+			len(nonce), len(tag), gcm.NonceSize(), gcm.Overhead())
+	}
 	combined := make([]byte, 0, len(ciphertext)+len(tag))
 	combined = append(combined, ciphertext...)
 	combined = append(combined, tag...)
