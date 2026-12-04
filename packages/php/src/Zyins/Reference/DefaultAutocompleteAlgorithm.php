@@ -35,7 +35,7 @@ use Isa\Sdk\Zyins\Reference\Internal\DoubleMetaphone;
  *  - Skip frequency sort entirely if no candidate has a frequency entry.
  *
  * Honors {@see AutocompleteOptions::$limit} and `$kinds`. Returns `[]`
- * on no candidates and on empty query.
+ * on no candidates, on empty query, and on a query past the query budget.
  */
 final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterface
 {
@@ -57,6 +57,16 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
     private const AUTOCOMPLETE_FUZZY_MAX_DISTANCE = 2;
 
     /**
+     * Query budget, in bytes and in words. The longest name in the bundled
+     * catalog is 184 bytes and 21 words, so a query past either bound cannot
+     * be a name being typed and yields no suggestions. Both are checked
+     * before any per-candidate work: the fuzzy fallback costs query words ×
+     * catalog tokens, and the suggestion limit only applies after it.
+     */
+    private const MAX_QUERY_LENGTH = 256;
+    private const MAX_QUERY_WORDS = 24;
+
+    /**
      * @param bool $fuzzy When true (default), a query the substring filter
      *                     cannot place falls back to a token-aware fuzzy pass.
      *                     Pass false to restore substring-only behaviour.
@@ -70,7 +80,11 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
     public function rank(string $query, array $candidates, AutocompleteOptions $options): array
     {
         $trimmed = trim($query);
-        if ($trimmed === '' || $candidates === []) {
+        if ($trimmed === '' || strlen($trimmed) > self::MAX_QUERY_LENGTH || $candidates === []) {
+            return [];
+        }
+        $wordsInInput = self::tokenize($trimmed);
+        if (count($wordsInInput) > self::MAX_QUERY_WORDS) {
             return [];
         }
 
@@ -85,7 +99,6 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
             }
         }
 
-        $wordsInInput = self::tokenize($trimmed);
         $upperInput = strtoupper($trimmed);
         // make_key form: uppercase, strip ALL non-alphanumeric — what the
         // engine matches on server-side, so a correctly-spelled `crohns`
@@ -234,6 +247,11 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
      * Reuses the same primitives as {@see FuzzyMatchAlgorithm} for
      * cross-language parity.
      *
+     * Catalog names share most of their tokens (`ACID`, `HYDROCHLORIDE`), so
+     * each distinct token is judged once per call: one phonetic encoding and
+     * one distance check per query unit, whatever the number of names it
+     * appears in.
+     *
      * @param list<ConceptInterface> $candidates
      * @param list<string>           $wordsInInput
      * @param list<ConceptInterface> $alreadyMatched
@@ -249,45 +267,43 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
             $matched[$c->id() ?? $c->name()] = true;
         }
         $queryUnits = count($wordsInInput) > 1 ? $wordsInInput : [$queryKey];
-        $queryCodes = array_map(static fn (string $u): string => DoubleMetaphone::encode($u)[0], $queryUnits);
+        $queryCodes = [];
+        foreach ($queryUnits as $unit) {
+            $code = DoubleMetaphone::encode($unit)[0];
+            if ($code !== '') {
+                $queryCodes[$code] = true;
+            }
+        }
+        /** @var array<string,bool> $tokenVerdicts */
+        $tokenVerdicts = [];
         $hits = [];
         foreach ($candidates as $option) {
             if (isset($matched[$option->id() ?? $option->name()])) {
                 continue;
             }
-            if (self::fuzzyMatchesAnyToken($queryUnits, $queryCodes, self::tokenize($option->name()))) {
-                $hits[] = $option;
+            foreach (self::tokenize($option->name()) as $token) {
+                if ($tokenVerdicts[$token] ??= self::fuzzyMatchesToken($queryUnits, $queryCodes, $token)) {
+                    $hits[] = $option;
+                    break;
+                }
             }
         }
         return $hits;
     }
 
     /**
-     * @param list<string> $queryUnits
-     * @param list<string> $queryCodes
-     * @param list<string> $candidateTokens
+     * @param list<string>       $queryUnits
+     * @param array<string,true> $queryCodes
      */
-    private static function fuzzyMatchesAnyToken(array $queryUnits, array $queryCodes, array $candidateTokens): bool
+    private static function fuzzyMatchesToken(array $queryUnits, array $queryCodes, string $token): bool
     {
-        foreach ($queryUnits as $i => $unit) {
-            if ($unit === '') {
-                continue;
-            }
+        foreach ($queryUnits as $unit) {
             $threshold = strlen($unit) < DamerauOsa::FUZZY_SHORT_LEN ? 1 : self::AUTOCOMPLETE_FUZZY_MAX_DISTANCE;
-            $code = $queryCodes[$i];
-            foreach ($candidateTokens as $token) {
-                if ($token === '') {
-                    continue;
-                }
-                if (DamerauOsa::distance($unit, $token, $threshold) <= $threshold) {
-                    return true;
-                }
-                if ($code !== '' && DoubleMetaphone::encode($token)[0] === $code) {
-                    return true;
-                }
+            if (DamerauOsa::distance($unit, $token, $threshold) <= $threshold) {
+                return true;
             }
         }
-        return false;
+        return isset($queryCodes[DoubleMetaphone::encode($token)[0]]);
     }
 
     /**
