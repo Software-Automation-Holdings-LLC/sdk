@@ -33,10 +33,24 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from itertools import accumulate
 from typing import Any, Literal, Protocol, runtime_checkable
 
 # Whitespace-splitter mirrors the JS algorithm's ``/\s+/`` regex.
 _WHITESPACE_RE = re.compile(r"\s+")
+
+# The window scan is quadratic in word count. Picker input is a short
+# phrase; anything longer is not text a typo map should rewrite.
+_MAX_WORDS = 64
+
+
+def _word_starts(words: list[str]) -> list[int]:
+    """Offset of each word in ``" ".join(words)``, plus one past the end.
+
+    The window ``words[i:end]`` joins to ``starts[end] - starts[i] - 1``
+    characters.
+    """
+    return [0, *accumulate(len(word) + 1 for word in words)]
 
 
 def _contains_phrase(words: list[str], phrase: str) -> bool:
@@ -120,10 +134,12 @@ class DefaultAutocorrector:
     ``useAutocorrect.js``):
 
       1. Trim trailing whitespace, remember whether one was present.
-      2. Uppercase the input, split on whitespace.
+      2. Uppercase the input, split on whitespace. Input of more than
+         64 words returns verbatim.
       3. For ``num_words`` in ``0..len(words)`` and each starting index
          ``i``, consider the contiguous n-gram ``words[i:i+num_words+1]``
-         joined by a single space.
+         joined by a single space. An n-gram longer than the longest key
+         cannot match, so it is never joined.
       4. Look it up in ``typo_map`` (keys are pre-uppercased by the
          caller). On a hit, apply the mode-specific guard:
          - ``keyup``: skip if ``correction.upper().includes(window)`` AND
@@ -141,9 +157,10 @@ class DefaultAutocorrector:
     ``on_applied`` callback fires once per applied correction.
     """
 
-    __slots__ = ("_config",)
+    __slots__ = ("_config", "_longest_key")
 
     _config: _AutocorrectorConfig
+    _longest_key: int
 
     def __init__(
         self,
@@ -170,6 +187,7 @@ class DefaultAutocorrector:
             version_tag=version_tag,
             on_applied=on_applied,
         )
+        self._longest_key = max(map(len, typo_map), default=0)
 
     @property
     def version_tag(self) -> str | None:
@@ -198,7 +216,9 @@ class DefaultAutocorrector:
     def correct(self, text: str, *, mode: AutocorrectMode) -> str:
         """Apply typo corrections per the locked algorithm.
 
-        Exceptions raised by ``on_applied`` callbacks propagate to the caller.
+        Text of more than 64 words is returned verbatim and ``on_applied``
+        does not fire. Exceptions raised by ``on_applied`` callbacks
+        propagate to the caller.
         """
         if not text:
             return text
@@ -206,7 +226,7 @@ class DefaultAutocorrector:
         trailing = " " if text.endswith(" ") else ""
         upper_text = text.upper()
         words = _WHITESPACE_RE.split(upper_text.strip()) if upper_text.strip() else []
-        if not words:
+        if not words or len(words) > _MAX_WORDS:
             return text
         # An empty typo map still normalizes: uppercase + whitespace-collapse +
         # trailing-space preservation, matching the locked TS adapter (which
@@ -218,6 +238,7 @@ class DefaultAutocorrector:
         slots: list[str | None] = [None] * len(words)
         consumed: set[int] = set()
         typo_map = self._config.typo_map
+        starts = _word_starts(words)
         applied: list[tuple[str, str]] = []
 
         # Mirror the JS double-loop. The reference processes larger phrases
@@ -230,10 +251,12 @@ class DefaultAutocorrector:
         for window_size in range(len(words) - 1, -1, -1):
             i = 0
             while i < len(words):
-                window_words = words[i : i + window_size + 1]
-                if len(window_words) != window_size + 1:
+                end = i + window_size + 1
+                # A window longer than every key cannot match; skip it unjoined.
+                if end > len(words) or starts[end] - starts[i] - 1 > self._longest_key:
                     i += 1
                     continue
+                window_words = words[i:end]
                 window_len = len(window_words)
                 window = " ".join(window_words)
                 correction = typo_map.get(window)
