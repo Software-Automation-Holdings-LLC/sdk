@@ -319,6 +319,10 @@ function flattenAlphabetical(groups) {
  * a long name (`CROHNSDISEASE`). The query is itself tokenized so a fuzzy
  * multi-word query degrades gracefully. Reuses the same primitives as
  * {@link FuzzyMatchAlgorithm} for cross-language and intra-SDK parity.
+ *
+ * Catalog names share most of their tokens (`ACID`, `HYDROCHLORIDE`), so each
+ * distinct token is judged once per call: one phonetic encoding and one
+ * distance check per query unit, whatever the number of names it appears in.
  */
 function collectFuzzy(queryKey, queryTokens, candidates, inKind, alreadyMatched) {
     if (queryKey.length === 0)
@@ -326,7 +330,8 @@ function collectFuzzy(queryKey, queryTokens, candidates, inKind, alreadyMatched)
     // A single-token query fuzzes on its make_key form; a multi-word query
     // fuzzes each word independently and accepts on any single word hit.
     const queryUnits = queryTokens.length > 1 ? queryTokens : [queryKey];
-    const queryCodes = queryUnits.map((u) => doubleMetaphone(u).primary);
+    const queryCodes = new Set(queryUnits.map((u) => doubleMetaphone(u).primary).filter(Boolean));
+    const tokenVerdicts = new Map();
     const hits = [];
     for (const c of candidates) {
         if (!inKind(c))
@@ -334,28 +339,27 @@ function collectFuzzy(queryKey, queryTokens, candidates, inKind, alreadyMatched)
         const key = c.id ?? `__unknown:${c.inputText}:${c.name}`;
         if (alreadyMatched.has(key))
             continue;
-        if (fuzzyMatchesAnyToken(queryUnits, queryCodes, tokenize(c.name)))
-            hits.push(c);
+        for (const token of tokenize(c.name)) {
+            let verdict = tokenVerdicts.get(token);
+            if (verdict === undefined) {
+                verdict = fuzzyMatchesToken(queryUnits, queryCodes, token);
+                tokenVerdicts.set(token, verdict);
+            }
+            if (verdict) {
+                hits.push(c);
+                break;
+            }
+        }
     }
     return hits;
 }
-function fuzzyMatchesAnyToken(queryUnits, queryCodes, candidateTokens) {
-    for (let u = 0; u < queryUnits.length; u++) {
-        const unit = queryUnits[u] ?? "";
-        if (unit.length === 0)
-            continue;
+function fuzzyMatchesToken(queryUnits, queryCodes, token) {
+    for (const unit of queryUnits) {
         const threshold = autocompleteFuzzyThreshold(unit.length);
-        const code = queryCodes[u] ?? "";
-        for (const token of candidateTokens) {
-            if (token.length === 0)
-                continue;
-            if (optimalStringAlignmentDistance(unit, token, threshold) <= threshold)
-                return true;
-            if (code.length > 0 && doubleMetaphone(token).primary === code)
-                return true;
-        }
+        if (optimalStringAlignmentDistance(unit, token, threshold) <= threshold)
+            return true;
     }
-    return false;
+    return queryCodes.has(doubleMetaphone(token).primary);
 }
 function pushToBucket(map, key, c) {
     const existing = map.get(key);

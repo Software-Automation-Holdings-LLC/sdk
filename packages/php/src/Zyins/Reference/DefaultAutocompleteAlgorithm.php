@@ -247,6 +247,11 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
      * Reuses the same primitives as {@see FuzzyMatchAlgorithm} for
      * cross-language parity.
      *
+     * Catalog names share most of their tokens (`ACID`, `HYDROCHLORIDE`), so
+     * each distinct token is judged once per call: one phonetic encoding and
+     * one distance check per query unit, whatever the number of names it
+     * appears in.
+     *
      * @param list<ConceptInterface> $candidates
      * @param list<string>           $wordsInInput
      * @param list<ConceptInterface> $alreadyMatched
@@ -262,45 +267,43 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
             $matched[$c->id() ?? $c->name()] = true;
         }
         $queryUnits = count($wordsInInput) > 1 ? $wordsInInput : [$queryKey];
-        $queryCodes = array_map(static fn (string $u): string => DoubleMetaphone::encode($u)[0], $queryUnits);
+        $queryCodes = [];
+        foreach ($queryUnits as $unit) {
+            $code = DoubleMetaphone::encode($unit)[0];
+            if ($code !== '') {
+                $queryCodes[$code] = true;
+            }
+        }
+        /** @var array<string,bool> $tokenVerdicts */
+        $tokenVerdicts = [];
         $hits = [];
         foreach ($candidates as $option) {
             if (isset($matched[$option->id() ?? $option->name()])) {
                 continue;
             }
-            if (self::fuzzyMatchesAnyToken($queryUnits, $queryCodes, self::tokenize($option->name()))) {
-                $hits[] = $option;
+            foreach (self::tokenize($option->name()) as $token) {
+                if ($tokenVerdicts[$token] ??= self::fuzzyMatchesToken($queryUnits, $queryCodes, $token)) {
+                    $hits[] = $option;
+                    break;
+                }
             }
         }
         return $hits;
     }
 
     /**
-     * @param list<string> $queryUnits
-     * @param list<string> $queryCodes
-     * @param list<string> $candidateTokens
+     * @param list<string>       $queryUnits
+     * @param array<string,true> $queryCodes
      */
-    private static function fuzzyMatchesAnyToken(array $queryUnits, array $queryCodes, array $candidateTokens): bool
+    private static function fuzzyMatchesToken(array $queryUnits, array $queryCodes, string $token): bool
     {
-        foreach ($queryUnits as $i => $unit) {
-            if ($unit === '') {
-                continue;
-            }
+        foreach ($queryUnits as $unit) {
             $threshold = strlen($unit) < DamerauOsa::FUZZY_SHORT_LEN ? 1 : self::AUTOCOMPLETE_FUZZY_MAX_DISTANCE;
-            $code = $queryCodes[$i];
-            foreach ($candidateTokens as $token) {
-                if ($token === '') {
-                    continue;
-                }
-                if (DamerauOsa::distance($unit, $token, $threshold) <= $threshold) {
-                    return true;
-                }
-                if ($code !== '' && DoubleMetaphone::encode($token)[0] === $code) {
-                    return true;
-                }
+            if (DamerauOsa::distance($unit, $token, $threshold) <= $threshold) {
+                return true;
             }
         }
-        return false;
+        return isset($queryCodes[DoubleMetaphone::encode($token)[0]]);
     }
 
     /**

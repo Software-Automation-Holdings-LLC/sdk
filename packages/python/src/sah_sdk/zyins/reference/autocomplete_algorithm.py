@@ -467,29 +467,22 @@ def _autocomplete_fuzzy_threshold(unit_length: int) -> int:
     return _AUTOCOMPLETE_FUZZY_MAX_DISTANCE
 
 
-def _fuzzy_matches_any_token(
+def _fuzzy_matches_token(
     query_units: Sequence[str],
-    query_codes: Sequence[str],
-    candidate_tokens: Sequence[str],
+    query_codes: set[str],
+    token: str,
 ) -> bool:
-    """True when any candidate token clears the fuzzy bar for any query unit.
+    """True when ``token`` clears the fuzzy bar for any query unit.
 
     A unit matches a token by Damerau-OSA distance within its length band OR
     Double-Metaphone primary-code equality. Per-token matching keeps a short
     query ("chrons") from being swamped by the edit distance of a long name.
     """
-    for unit, code in zip(query_units, query_codes, strict=True):
-        if not unit:
-            continue
+    for unit in query_units:
         threshold = _autocomplete_fuzzy_threshold(len(unit))
-        for token in candidate_tokens:
-            if not token:
-                continue
-            if optimal_string_alignment_distance(unit, token, threshold) <= threshold:
-                return True
-            if code and double_metaphone(token).primary == code:
-                return True
-    return False
+        if optimal_string_alignment_distance(unit, token, threshold) <= threshold:
+            return True
+    return double_metaphone(token).primary in query_codes
 
 
 def _collect_fuzzy(
@@ -504,20 +497,29 @@ def _collect_fuzzy(
     fuzzy-matches the query. A single-token query fuzzes on its make_key form;
     a multi-word query fuzzes each word independently. Reuses the same
     primitives as :class:`FuzzyMatchAlgorithm` for cross-language parity.
+
+    Catalog names share most of their tokens ("ACID", "HYDROCHLORIDE"), so
+    each distinct token is judged once per call: one phonetic encoding and one
+    distance check per query unit, whatever the number of names it appears in.
     """
     if not query_key:
         return []
     matched = {c.id or f"_unk:{c.name}" for c in already_matched}
     query_units = list(words_in_input) if len(words_in_input) > 1 else [query_key]
-    query_codes = [double_metaphone(u).primary for u in query_units]
+    query_codes = {double_metaphone(u).primary for u in query_units} - {""}
+    token_verdicts: dict[str, bool] = {}
     hits: list[Concept] = []
     for candidate in candidates:
         if (candidate.id or f"_unk:{candidate.name}") in matched:
             continue
-        if _fuzzy_matches_any_token(
-            query_units, query_codes, _tokenize(candidate.name)
-        ):
-            hits.append(candidate)
+        for token in _tokenize(candidate.name):
+            verdict = token_verdicts.get(token)
+            if verdict is None:
+                verdict = _fuzzy_matches_token(query_units, query_codes, token)
+                token_verdicts[token] = verdict
+            if verdict:
+                hits.append(candidate)
+                break
     return hits
 
 
