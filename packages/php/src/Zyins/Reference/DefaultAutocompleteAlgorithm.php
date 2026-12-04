@@ -35,7 +35,7 @@ use Isa\Sdk\Zyins\Reference\Internal\DoubleMetaphone;
  *  - Skip frequency sort entirely if no candidate has a frequency entry.
  *
  * Honors {@see AutocompleteOptions::$limit} and `$kinds`. Returns `[]`
- * on no candidates and on empty query.
+ * on no candidates, on empty query, and on a query past the query budget.
  */
 final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterface
 {
@@ -57,6 +57,16 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
     private const AUTOCOMPLETE_FUZZY_MAX_DISTANCE = 2;
 
     /**
+     * Query budget, in bytes and in words. The longest name in the bundled
+     * catalog is 184 bytes and 21 words, so a query past either bound cannot
+     * be a name being typed and yields no suggestions. Both are checked
+     * before any per-candidate work: the fuzzy fallback costs query words ×
+     * catalog tokens, and the suggestion limit only applies after it.
+     */
+    private const MAX_QUERY_LENGTH = 256;
+    private const MAX_QUERY_WORDS = 24;
+
+    /**
      * @param bool $fuzzy When true (default), a query the substring filter
      *                     cannot place falls back to a token-aware fuzzy pass.
      *                     Pass false to restore substring-only behaviour.
@@ -70,7 +80,11 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
     public function rank(string $query, array $candidates, AutocompleteOptions $options): array
     {
         $trimmed = trim($query);
-        if ($trimmed === '' || $candidates === []) {
+        if ($trimmed === '' || strlen($trimmed) > self::MAX_QUERY_LENGTH || $candidates === []) {
+            return [];
+        }
+        $wordsInInput = self::tokenize($trimmed);
+        if (count($wordsInInput) > self::MAX_QUERY_WORDS) {
             return [];
         }
 
@@ -85,7 +99,6 @@ final class DefaultAutocompleteAlgorithm implements AutocompleteAlgorithmInterfa
             }
         }
 
-        $wordsInInput = self::tokenize($trimmed);
         $upperInput = strtoupper($trimmed);
         // make_key form: uppercase, strip ALL non-alphanumeric — what the
         // engine matches on server-side, so a correctly-spelled `crohns`

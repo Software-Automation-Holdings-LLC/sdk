@@ -25,6 +25,17 @@ public sealed class DefaultAutocompleteAlgorithm : IAutocompleteAlgorithm
 {
   private static readonly char[] Whitespace = new[] { ' ', '\t', '\n', '\r' };
 
+  // Query budget, in characters and in words. The longest name in the
+  // bundled catalog is 184 characters and 21 words, so a query past either
+  // bound cannot be a name being typed and yields no suggestions. Both are
+  // checked before any per-candidate work: the fuzzy fallback costs query
+  // words × catalog tokens, and the suggestion limit only applies after it.
+  private const int MaxQueryLength = 256;
+  private const int MaxQueryWords = 24;
+
+  private static readonly Task<IReadOnlyList<Suggestion>> NoSuggestions =
+      Task.FromResult<IReadOnlyList<Suggestion>>(Array.Empty<Suggestion>());
+
   /// <summary>Construct with an optional version tag pinning the adapter to
   /// a specific catalog revision. <paramref name="fuzzy"/> toggles the
   /// typo-tolerant fallback — when <c>true</c> (the default) a query the
@@ -58,10 +69,12 @@ public sealed class DefaultAutocompleteAlgorithm : IAutocompleteAlgorithm
     if (query is null) throw new ArgumentNullException(nameof(query));
     if (candidates is null) throw new ArgumentNullException(nameof(candidates));
     if (options is null) throw new ArgumentNullException(nameof(options));
-    if (query.Length == 0 || candidates.Count == 0)
+    if (query.Length == 0 || query.Trim().Length > MaxQueryLength || candidates.Count == 0)
     {
-      return Task.FromResult<IReadOnlyList<Suggestion>>(Array.Empty<Suggestion>());
+      return NoSuggestions;
     }
+    var queryWords = AutocompleteTokens.Tokenize(query);
+    if (queryWords.Count > MaxQueryWords) return NoSuggestions;
 
     var kinds = options.Kinds;
     var pool = kinds is null
@@ -69,7 +82,6 @@ public sealed class DefaultAutocompleteAlgorithm : IAutocompleteAlgorithm
         : candidates.Where(c => kinds.Contains(c.Kind)).ToList();
 
     var queryUpper = query.ToUpperInvariant();
-    var queryWords = AutocompleteTokens.Tokenize(query);
     // make_key form: uppercase, strip ALL non-alphanumeric — what the
     // engine matches on server-side, so a correctly-spelled "crohns"
     // reaches "Crohn's Disease".

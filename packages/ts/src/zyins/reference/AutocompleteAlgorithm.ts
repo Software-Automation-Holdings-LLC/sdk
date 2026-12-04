@@ -174,6 +174,16 @@ const MAX_LIMIT = 250;
 const FUZZY_FALLBACK_THRESHOLD = 1;
 
 /**
+ * Query budget, in characters and in words. The longest name in the bundled
+ * catalog is 184 characters and 21 words, so a query past either bound cannot
+ * be a name being typed and yields no suggestions. Both are checked before
+ * any per-candidate work: the fuzzy fallback costs query words × catalog
+ * tokens, and the suggestion limit only applies after it.
+ */
+const MAX_QUERY_LENGTH = 256;
+const MAX_QUERY_WORDS = 24;
+
+/**
  * Edit-distance ceiling for the autocomplete fuzzy band, by query-unit
  * length. Deliberately one wider than {@link FuzzyMatchAlgorithm}'s
  * single-result band in the medium range: autocomplete shows a RANKED LIST
@@ -198,7 +208,7 @@ function rankSync(
   fuzzy: boolean,
 ): Suggestion[] {
   const limit = Math.min(options.limit, MAX_LIMIT);
-  if (limit <= 0) return [];
+  if (limit <= 0 || query.trim().length > MAX_QUERY_LENGTH) return [];
   // make_key form: uppercase, strip ALL non-alphanumeric. This is what the
   // engine matches on server-side, so `crohns` must reach `Crohn's Disease`
   // — the literal `(`-only strip below leaves the apostrophe in and breaks it.
@@ -216,6 +226,7 @@ function rankSync(
   const queryUpper = query.toUpperCase();
   const queryClean = queryUpper.replace(/\(/g, "");
   const queryTokens = tokenize(query);
+  if (queryTokens.length > MAX_QUERY_WORDS) return [];
 
   const kindFilter = options.kinds.length > 0 ? new Set(options.kinds) : undefined;
   const inKind = (c: Concept): boolean => !kindFilter || kindFilter.has(c.kind);

@@ -63,6 +63,13 @@ _FUZZY_FALLBACK_THRESHOLD = 1
 # slightly looser net is safe and catches double-edit transpositions the
 # match path rejects ("chrons" -> "crohns" is OSA distance 2).
 _AUTOCOMPLETE_FUZZY_MAX_DISTANCE = 2
+# Query budget, in characters and in words. The longest name in the bundled
+# catalog is 184 characters and 21 words, so a query past either bound cannot
+# be a name being typed and yields no suggestions. Both are checked before any
+# per-candidate work: the fuzzy fallback costs query words x catalog tokens,
+# and the suggestion limit only applies after it.
+_MAX_QUERY_LENGTH = 256
+_MAX_QUERY_WORDS = 24
 
 
 def _tokenize(text: str) -> list[str]:
@@ -197,7 +204,11 @@ class DefaultAutocompleteAlgorithm:
         without changing the public surface; the default body never
         ``await``s.
         """
-        if not query.strip() or not candidates or options.limit <= 0:
+        trimmed = query.strip()
+        if not trimmed or len(trimmed) > _MAX_QUERY_LENGTH or not candidates or options.limit <= 0:
+            return []
+        words_in_input = _tokenize(query)
+        if not words_in_input or len(words_in_input) > _MAX_QUERY_WORDS:
             return []
 
         wanted_kinds = set(options.kinds) if options.kinds else None
@@ -209,9 +220,6 @@ class DefaultAutocompleteAlgorithm:
         if not filtered:
             return []
 
-        words_in_input = _tokenize(query)
-        if not words_in_input:
-            return []
         start_input = " ".join(words_in_input)
         # make_key form: uppercase, strip ALL non-alphanumeric. This is what
         # the engine matches on server-side, so a correctly-spelled "crohns"
