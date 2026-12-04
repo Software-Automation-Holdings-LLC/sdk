@@ -3,7 +3,8 @@
 //
 // Algorithm (spec §2):
 //   1. Tokenize on whitespace; uppercase every token.
-//   2. For windowSize = 1..wordCount, slide every contiguous n-gram.
+//   2. For windowSize = 1..wordCount, slide every contiguous n-gram,
+//      stopping at the widest key (wider windows cannot match).
 //   3. Lookup the joined window in <c>typoMap</c>.
 //   4. Keyup guard: skip if correction startsWith-includes the input AND
 //      the correction is longer (mid-typing extension protection).
@@ -33,6 +34,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
   private static readonly char[] Whitespace = new[] { ' ', '\t', '\n', '\r', '\v', '\f' };
 
   private readonly IReadOnlyDictionary<string, string> _typoMap;
+  private readonly int _widestKey;
   private readonly Action<AutocorrectorAppliedEvent>? _onApplied;
 
   /// <summary>Build with a typoMap. Keys MUST be uppercased ahead of
@@ -47,6 +49,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
       Action<AutocorrectorAppliedEvent>? onApplied = null)
   {
     _typoMap = typoMap ?? throw new ArgumentNullException(nameof(typoMap));
+    _widestKey = WidestKey(typoMap);
     VersionTag = versionTag;
     _onApplied = onApplied;
   }
@@ -75,8 +78,12 @@ public sealed class DefaultAutocorrector : IAutocorrector
 
     var slots = new string?[words.Length];
     var taken = new bool[words.Length];
+    HashSet<string>? presentCorrections = null;
 
-    for (var numWords = 0; numWords < words.Length; numWords++)
+    // Windows wider than the widest key cannot match, and forming them all
+    // is cubic in the word count.
+    var widestWindow = Math.Min(words.Length, _widestKey);
+    for (var numWords = 0; numWords < widestWindow; numWords++)
     {
       for (var i = 0; i < words.Length; i++)
       {
@@ -84,7 +91,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
         if (end > words.Length) continue;
         var window = string.Join(" ", words, i, numWords + 1);
         if (!_typoMap.TryGetValue(window, out var correction)) continue;
-        if (!ShouldCorrect(window, correction, upperText, mode)) continue;
+        if (!ShouldCorrect(window, correction, TextContains, mode)) continue;
 
         slots[i] = correction;
         for (var n = 0; n <= numWords && i + n < words.Length; n++)
@@ -111,9 +118,53 @@ public sealed class DefaultAutocorrector : IAutocorrector
     }
     sb.Append(trailingWhitespace);
     return sb.ToString();
+
+    // Searching the text once per correction is quadratic when it holds
+    // thousands of typos, so the first check settles containment for every
+    // correction the text can reach, in one pass over the text.
+    bool TextContains(string correction)
+    {
+      presentCorrections ??= PatternAutomaton.PresentIn(upperText, ReachableCorrections(words));
+      return presentCorrections.Contains(correction);
+    }
   }
 
-  private static bool ShouldCorrect(string window, string correction, string upperText, AutocorrectMode mode)
+  // Every correction whose key equals some window of words, without repeats.
+  private HashSet<string> ReachableCorrections(string[] words)
+  {
+    var reachable = new HashSet<string>(StringComparer.Ordinal);
+    var widestWindow = Math.Min(words.Length, _widestKey);
+    for (var width = 1; width <= widestWindow; width++)
+    {
+      for (var i = 0; i + width <= words.Length; i++)
+      {
+        if (_typoMap.TryGetValue(string.Join(" ", words, i, width), out var correction))
+        {
+          reachable.Add(correction);
+        }
+      }
+    }
+    return reachable;
+  }
+
+  // A window of n whitespace-free words joined by single spaces holds
+  // exactly n - 1 spaces, so no window wider than this can equal a key.
+  private static int WidestKey(IReadOnlyDictionary<string, string> typoMap)
+  {
+    var widest = 0;
+    foreach (var key in typoMap.Keys)
+    {
+      var width = 1;
+      foreach (var c in key)
+      {
+        if (c == ' ') width++;
+      }
+      widest = Math.Max(widest, width);
+    }
+    return widest;
+  }
+
+  private static bool ShouldCorrect(string window, string correction, Func<string, bool> upperTextContains, AutocorrectMode mode)
   {
     if (mode == AutocorrectMode.Keyup)
     {
@@ -124,6 +175,6 @@ public sealed class DefaultAutocorrector : IAutocorrector
     }
     // Submit mode: skip when the upper text already includes the correction
     // verbatim — prevents HIGH CHOLESTEROL → HIGH HIGH CHOLESTEROL.
-    return upperText.IndexOf(correction, StringComparison.Ordinal) < 0;
+    return !upperTextContains(correction);
   }
 }

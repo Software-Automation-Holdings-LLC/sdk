@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Isa\Sdk\Zyins\Reference;
 
+use Isa\Sdk\Zyins\Reference\Internal\PatternAutomaton;
+
 /**
  * Default autocorrector — line-for-line port of
  * `src/sah-ui/Input/TextField/useAutocorrect.js` in bpp2.0.
@@ -11,7 +13,7 @@ namespace Isa\Sdk\Zyins\Reference;
  * Algorithm:
  *  1. Tokenize input on whitespace; uppercase.
  *  2. For window size 1..wordCount, slide every contiguous n-gram of
- *     input words.
+ *     input words, stopping at the widest key (wider windows cannot match).
  *  3. For each n-gram, lookup in `typoMap`.
  *  4. Skip on the typing-state guard:
  *     - {@see AutocorrectorInterface::MODE_KEYUP}: skip if
@@ -45,6 +47,13 @@ final class DefaultAutocorrector implements AutocorrectorInterface
     private readonly ?\Closure $onApplied;
 
     /**
+     * Word count of the widest key. A window of n whitespace-free words
+     * joined by single spaces holds exactly n - 1 spaces, so no wider
+     * window can match.
+     */
+    private readonly int $widestKey;
+
+    /**
      * @param array<string,string> $typoMap   Map of uppercase typo → uppercase correction.
      * @param string|null          $versionTag Optional opaque tag describing the typo map (e.g. dataset version).
      * @param (\Closure(AutocorrectEvent):void)|null $onApplied
@@ -55,6 +64,11 @@ final class DefaultAutocorrector implements AutocorrectorInterface
         ?\Closure $onApplied = null,
     ) {
         $this->onApplied = $onApplied;
+        $widestKey = 0;
+        foreach (array_keys($typoMap) as $key) {
+            $widestKey = max($widestKey, substr_count((string) $key, ' ') + 1);
+        }
+        $this->widestKey = $widestKey;
     }
 
     public function correct(string $text, string $mode = AutocorrectorInterface::MODE_SUBMIT): string
@@ -74,8 +88,18 @@ final class DefaultAutocorrector implements AutocorrectorInterface
         $newArr = array_fill(0, $wordCount, null);
         /** @var array<int,true> $addedIndices */
         $addedIndices = [];
+        // Searching the input once per correction is quadratic when it holds
+        // thousands of typos, so the first submit check settles containment
+        // for every correction the input can reach, in one pass.
+        /** @var array<string,true>|null $presentCorrections */
+        $presentCorrections = null;
 
+        // Forming every window up to $wordCount is cubic in the word count.
+        // Past the widest key no full window can match; array_slice clamps
+        // at the end, so only the short tail windows can, and they are the
+        // same in every such pass. The first such pass is the last one run.
         for ($numWords = 0; $numWords < $wordCount; $numWords++) {
+            $tailPass = $numWords >= $this->widestKey;
             for ($i = 0; $i < $wordCount; $i++) {
                 $toAdd = array_slice($words, $i, $numWords + 1);
                 $word = implode(' ', $toAdd);
@@ -83,9 +107,12 @@ final class DefaultAutocorrector implements AutocorrectorInterface
                     continue;
                 }
                 $correction = $this->typoMap[$word];
+                if (! $basedOnKeyup) {
+                    $presentCorrections ??= PatternAutomaton::presentSubstrings($upper, $this->reachableCorrections($words));
+                }
                 $shouldCorrect = $basedOnKeyup
                     ? ! (str_contains(strtoupper($correction), $word) && strlen($correction) > strlen($word))
-                    : ! str_contains($upper, $correction);
+                    : ! isset($presentCorrections[$correction]);
                 if (! $shouldCorrect) {
                     continue;
                 }
@@ -99,6 +126,9 @@ final class DefaultAutocorrector implements AutocorrectorInterface
                     ($this->onApplied)(new AutocorrectEvent(from: $word, to: $correction, mode: $mode));
                 }
                 $numWords += count($toAdd) - 1;
+                break;
+            }
+            if ($tailPass) {
                 break;
             }
         }
@@ -116,6 +146,27 @@ final class DefaultAutocorrector implements AutocorrectorInterface
             }
         }
         return implode(' ', $filled) . $trailingWhitespace;
+    }
+
+    /**
+     * Every correction whose key equals some window of `$words`, without repeats.
+     *
+     * @param list<string> $words
+     * @return list<string>
+     */
+    private function reachableCorrections(array $words): array
+    {
+        $reachable = [];
+        $widestWindow = min(count($words), $this->widestKey);
+        for ($width = 1; $width <= $widestWindow; $width++) {
+            for ($i = 0; $i + $width <= count($words); $i++) {
+                $window = implode(' ', array_slice($words, $i, $width));
+                if (isset($this->typoMap[$window])) {
+                    $reachable[$this->typoMap[$window]] = true;
+                }
+            }
+        }
+        return array_map('strval', array_keys($reachable));
     }
 
     /**

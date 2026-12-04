@@ -1631,6 +1631,11 @@ class KnownMedicationConcept extends ConceptHandle implements MedicationConceptI
     public function __construct(string $id, string $name, string $inputText, ReferenceIndex $index)
     public function conditions(string $sort = Sort::MOST_COMMON_FIRST) : array
 
+=== Zyins/Reference/Internal/PatternAutomaton.php ===
+namespace Isa\Sdk\Zyins\Reference\Internal;
+class PatternAutomaton
+    public function presentSubstrings(string $text, array $patterns) : array
+
 === Zyins/Reference/Internal/UnknownConcept.php ===
 namespace Isa\Sdk\Zyins\Reference\Internal;
 class UnknownConcept extends ConceptHandle

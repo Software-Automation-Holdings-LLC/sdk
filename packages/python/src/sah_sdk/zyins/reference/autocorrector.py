@@ -31,7 +31,7 @@ Example
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -39,21 +39,39 @@ from typing import Any, Literal, Protocol, runtime_checkable
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
-def _contains_phrase(words: list[str], phrase: str) -> bool:
-    """Return True when ``phrase`` appears as a consecutive token run.
+def _widest_key(typo_map: Mapping[str, str]) -> int:
+    """Return the word count of the widest key in ``typo_map``.
 
-    Mirrors the locked TS ``containsPhrase``: the phrase is whitespace-tokenized
-    and matched as a contiguous subsequence of ``words`` — never as a substring
-    inside a single token.
+    A window of ``n`` whitespace-free words joined by single spaces holds
+    exactly ``n - 1`` spaces, so no window wider than this can ever be a key.
     """
-    phrase_words = [w for w in _WHITESPACE_RE.split(phrase) if w]
-    if not phrase_words or len(phrase_words) > len(words):
-        return False
-    last_start = len(words) - len(phrase_words)
-    for start in range(last_start + 1):
-        if words[start : start + len(phrase_words)] == phrase_words:
-            return True
-    return False
+    return max((key.count(" ") + 1 for key in typo_map), default=0)
+
+
+def _phrase(text: str) -> str:
+    """Return ``text`` as whitespace-tokenized words joined by single spaces."""
+    return " ".join(w for w in _WHITESPACE_RE.split(text) if w)
+
+
+def _present_phrases(words: list[str], phrases: Iterable[str]) -> set[str]:
+    """Return which ``phrases`` occur in ``words`` as consecutive token runs.
+
+    Mirrors the locked TS ``presentPhrases``: a phrase matches a contiguous
+    subsequence of whole words — never a substring inside a single token.
+    Results are keyed by :func:`_phrase`. Each phrase width costs one pass over
+    ``words``, however many phrases share it.
+    """
+    wanted: dict[int, set[str]] = {}
+    for phrase in map(_phrase, phrases):
+        if phrase:
+            wanted.setdefault(phrase.count(" ") + 1, set()).add(phrase)
+    present: set[str] = set()
+    for width, candidates in wanted.items():
+        for start in range(len(words) - width + 1):
+            run = " ".join(words[start : start + width])
+            if run in candidates:
+                present.add(run)
+    return present
 
 
 AutocorrectMode = Literal["keyup", "submit"]
@@ -123,7 +141,8 @@ class DefaultAutocorrector:
       2. Uppercase the input, split on whitespace.
       3. For ``num_words`` in ``0..len(words)`` and each starting index
          ``i``, consider the contiguous n-gram ``words[i:i+num_words+1]``
-         joined by a single space.
+         joined by a single space. Windows wider than the widest key are
+         never formed: they cannot match, and forming them is cubic.
       4. Look it up in ``typo_map`` (keys are pre-uppercased by the
          caller). On a hit, apply the mode-specific guard:
          - ``keyup``: skip if ``correction.upper().includes(window)`` AND
@@ -136,14 +155,15 @@ class DefaultAutocorrector:
       7. Re-join with single spaces; re-append the saved trailing
          whitespace.
 
-    The implementation is single-threaded and allocates an O(n) list
-    per call; no shared mutable state outside the optional
+    The implementation is single-threaded; work per call is linear in the
+    input for a given typo map. No shared mutable state outside the optional
     ``on_applied`` callback fires once per applied correction.
     """
 
-    __slots__ = ("_config",)
+    __slots__ = ("_config", "_widest_key")
 
     _config: _AutocorrectorConfig
+    _widest_key: int
 
     def __init__(
         self,
@@ -170,6 +190,7 @@ class DefaultAutocorrector:
             version_tag=version_tag,
             on_applied=on_applied,
         )
+        self._widest_key = _widest_key(typo_map)
 
     @property
     def version_tag(self) -> str | None:
@@ -195,6 +216,17 @@ class DefaultAutocorrector:
             on_applied=new_config.on_applied,
         )
 
+    def _reachable_corrections(self, words: list[str]) -> set[str]:
+        """Return, uppercased, every correction whose key is a window of ``words``."""
+        typo_map = self._config.typo_map
+        reachable: set[str] = set()
+        for width in range(1, min(len(words), self._widest_key) + 1):
+            for start in range(len(words) - width + 1):
+                correction = typo_map.get(" ".join(words[start : start + width]))
+                if correction is not None:
+                    reachable.add(correction.upper())
+        return reachable
+
     def correct(self, text: str, *, mode: AutocorrectMode) -> str:
         """Apply typo corrections per the locked algorithm.
 
@@ -218,6 +250,10 @@ class DefaultAutocorrector:
         slots: list[str | None] = [None] * len(words)
         consumed: set[int] = set()
         typo_map = self._config.typo_map
+        # Settled on the first submit-mode check, for every correction the
+        # input can reach at once: searching the input per correction is
+        # quadratic when it holds thousands of typos.
+        present_corrections: set[str] | None = None
         applied: list[tuple[str, str]] = []
 
         # Mirror the JS double-loop. The reference processes larger phrases
@@ -227,7 +263,8 @@ class DefaultAutocorrector:
         # by a later, smaller pass. The windowSize=0 pass is the size-1 sweep
         # that reaches every single word, so descending order still covers the
         # tail. See the locked TS DefaultAutocorrector.
-        for window_size in range(len(words) - 1, -1, -1):
+        widest_window = min(len(words), self._widest_key)
+        for window_size in range(widest_window - 1, -1, -1):
             i = 0
             while i < len(words):
                 window_words = words[i : i + window_size + 1]
@@ -253,8 +290,12 @@ class DefaultAutocorrector:
                     # correction already appears as a consecutive whitespace-
                     # token phrase in the input, NOT when it is merely a
                     # substring inside a single token. Mirrors the locked TS
-                    # ``containsPhrase``.
-                    if _contains_phrase(words, correction.upper()):
+                    # ``presentPhrases``.
+                    if present_corrections is None:
+                        present_corrections = _present_phrases(
+                            words, self._reachable_corrections(words)
+                        )
+                    if _phrase(correction.upper()) in present_corrections:
                         i += 1
                         continue
 

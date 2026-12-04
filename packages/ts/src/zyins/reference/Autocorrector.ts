@@ -108,11 +108,13 @@ export interface DefaultAutocorrectorOptions {
  */
 export class DefaultAutocorrector implements Autocorrector {
   private readonly typoMap: ReadonlyMap<string, string>;
+  private readonly widestKey: number;
   private readonly _versionTag: string | undefined;
   private readonly _onApplied: ((event: AutocorrectAppliedEvent) => void) | undefined;
 
   constructor(opts: DefaultAutocorrectorOptions) {
     this.typoMap = opts.typoMap;
+    this.widestKey = widestKey(opts.typoMap);
     this._versionTag = opts.versionTag;
     this._onApplied = opts.onApplied;
   }
@@ -128,6 +130,8 @@ export class DefaultAutocorrector implements Autocorrector {
    * Mirrors the bpp2.0 algorithm:
    *   1. Uppercase the input; tokenize on whitespace.
    *   2. For window size 1..wordCount, slide every contiguous n-gram.
+   *      Windows wider than the widest key are never formed: they cannot
+   *      match, and forming them is cubic in the word count.
    *   3. Look up the n-gram in `typoMap`. Apply guard for the mode.
    *   4. Replace the matched span; mark positions consumed.
    *   5. Fill non-matched positions with the original (uppercased) word.
@@ -148,11 +152,16 @@ export class DefaultAutocorrector implements Autocorrector {
     if (this.typoMap.size === 0) return words.join(" ") + trailingWhitespace;
     const result: (string | undefined)[] = Array.from<string | undefined>({ length: words.length });
     const consumed = new Set<number>();
+    // Settled on the first submit-mode check, for every correction the input
+    // can reach at once: searching the input per correction is quadratic
+    // when it holds thousands of typos.
+    let presentCorrections: ReadonlySet<string> | undefined;
     let changed = false;
 
     // Process larger phrases first while keeping each pass to its exact
     // n-gram size; shorter tail slices are handled by later passes.
-    for (let windowSize = words.length - 1; windowSize >= 0; windowSize--) {
+    const widestWindow = Math.min(words.length, this.widestKey);
+    for (let windowSize = widestWindow - 1; windowSize >= 0; windowSize--) {
       for (let i = 0; i < words.length; i++) {
         const ngram = words.slice(i, i + windowSize + 1);
         if (ngram.length !== windowSize + 1) continue;
@@ -162,9 +171,13 @@ export class DefaultAutocorrector implements Autocorrector {
         if (correction === undefined) continue;
 
         const correctionUpper = correction.toUpperCase();
-        const shouldCorrect = options.mode === "keyup"
-          ? !(correctionUpper.includes(key) && correctionUpper.length > key.length)
-          : !containsPhrase(words, correctionUpper);
+        let shouldCorrect: boolean;
+        if (options.mode === "keyup") {
+          shouldCorrect = !(correctionUpper.includes(key) && correctionUpper.length > key.length);
+        } else {
+          presentCorrections ??= presentPhrases(words, this.reachableCorrections(words));
+          shouldCorrect = !presentCorrections.has(toPhrase(correctionUpper));
+        }
 
         if (!shouldCorrect) continue;
         if (result[i] !== undefined) continue;
@@ -199,6 +212,19 @@ export class DefaultAutocorrector implements Autocorrector {
     return joined;
   }
 
+  /** Every correction, uppercased, whose key equals some window of `words`. */
+  private reachableCorrections(words: readonly string[]): Set<string> {
+    const reachable = new Set<string>();
+    const widestWindow = Math.min(words.length, this.widestKey);
+    for (let width = 1; width <= widestWindow; width++) {
+      for (let start = 0; start + width <= words.length; start++) {
+        const correction = this.typoMap.get(words.slice(start, start + width).join(" "));
+        if (correction !== undefined) reachable.add(correction.toUpperCase());
+      }
+    }
+    return reachable;
+  }
+
   /**
    * Return a new corrector with selected fields overridden. Useful for
    * swapping the typo map after a fresh dataset bundle arrives without
@@ -220,14 +246,47 @@ export class DefaultAutocorrector implements Autocorrector {
   }
 }
 
-function containsPhrase(words: readonly string[], phrase: string): boolean {
-  const phraseWords = phrase.split(/\s+/).filter((w) => w !== "");
-  if (phraseWords.length === 0 || phraseWords.length > words.length) return false;
-  for (let start = 0; start <= words.length - phraseWords.length; start++) {
-    const matches = phraseWords.every((word, offset) => words[start + offset] === word);
-    if (matches) return true;
+/**
+ * Word count of the widest key. A window of n whitespace-free words joined
+ * by single spaces holds exactly n - 1 spaces, so no wider window can match.
+ */
+function widestKey(typoMap: ReadonlyMap<string, string>): number {
+  let widest = 0;
+  for (const key of typoMap.keys()) {
+    widest = Math.max(widest, key.split(" ").length);
   }
-  return false;
+  return widest;
+}
+
+/** `text` as whitespace-tokenized words joined by single spaces. */
+function toPhrase(text: string): string {
+  return text.split(/\s+/).filter((w) => w !== "").join(" ");
+}
+
+/**
+ * Which `phrases` occur in `words` as consecutive token runs — never as a
+ * substring inside a single token. Results are keyed by {@link toPhrase}.
+ * Each phrase width costs one pass over `words`, however many phrases
+ * share it.
+ */
+function presentPhrases(words: readonly string[], phrases: Iterable<string>): ReadonlySet<string> {
+  const wanted = new Map<number, Set<string>>();
+  for (const raw of phrases) {
+    const phrase = toPhrase(raw);
+    if (phrase === "") continue;
+    const width = phrase.split(" ").length;
+    const candidates = wanted.get(width) ?? new Set<string>();
+    candidates.add(phrase);
+    wanted.set(width, candidates);
+  }
+  const present = new Set<string>();
+  for (const [width, candidates] of wanted) {
+    for (let start = 0; start + width <= words.length; start++) {
+      const run = words.slice(start, start + width).join(" ");
+      if (candidates.has(run)) present.add(run);
+    }
+  }
+  return present;
 }
 
 function windowOverlapsConsumed(

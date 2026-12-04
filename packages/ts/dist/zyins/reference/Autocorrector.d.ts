@@ -104,6 +104,7 @@ export interface DefaultAutocorrectorOptions {
  */
 export declare class DefaultAutocorrector implements Autocorrector {
     private readonly typoMap;
+    private readonly widestKey;
     private readonly _versionTag;
     private readonly _onApplied;
     constructor(opts: DefaultAutocorrectorOptions);
@@ -115,12 +116,16 @@ export declare class DefaultAutocorrector implements Autocorrector {
      * Mirrors the bpp2.0 algorithm:
      *   1. Uppercase the input; tokenize on whitespace.
      *   2. For window size 1..wordCount, slide every contiguous n-gram.
+     *      Windows wider than the widest key are never formed: they cannot
+     *      match, and forming them is cubic in the word count.
      *   3. Look up the n-gram in `typoMap`. Apply guard for the mode.
      *   4. Replace the matched span; mark positions consumed.
      *   5. Fill non-matched positions with the original (uppercased) word.
      *   6. Reassemble with single-space separator; preserve trailing space.
      */
     correct(text: string, options: AutocorrectOptions): string;
+    /** Every correction, uppercased, whose key equals some window of `words`. */
+    private reachableCorrections;
     /**
      * Return a new corrector with selected fields overridden. Useful for
      * swapping the typo map after a fresh dataset bundle arrives without

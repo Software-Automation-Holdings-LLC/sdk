@@ -90,6 +90,7 @@ type defaultAutocorrectorOptions struct {
 // Construct via [NewDefaultAutocorrector]; the zero value is not usable.
 type DefaultAutocorrector struct {
 	typoMap    map[string]string
+	widestKey  int
 	versionTag string
 	onApplied  AutocorrectOnApplied
 }
@@ -110,11 +111,15 @@ func NewDefaultAutocorrector(typoMap map[string]string, opts ...AutocorrectorOpt
 		}
 	}
 	copied := make(map[string]string, len(typoMap))
+	widest := 0
 	for k, v := range typoMap {
-		copied[strings.ToUpper(k)] = v
+		key := strings.ToUpper(k)
+		copied[key] = v
+		widest = max(widest, keyWidth(key))
 	}
 	return &DefaultAutocorrector{
 		typoMap:    copied,
+		widestKey:  widest,
 		versionTag: resolved.versionTag,
 		onApplied:  resolved.onApplied,
 	}
@@ -140,6 +145,7 @@ func (a *DefaultAutocorrector) Clone(opts ...AutocorrectorOption) *DefaultAutoco
 	}
 	return &DefaultAutocorrector{
 		typoMap:    a.typoMap,
+		widestKey:  a.widestKey,
 		versionTag: resolved.versionTag,
 		onApplied:  resolved.onApplied,
 	}
@@ -166,11 +172,14 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 	}
 	result := make([]string, len(words))
 	addedIndices := make(map[int]struct{}, len(words))
+	guard := &correctionGuard{corrector: a, words: words, upper: upper, mode: mode}
 	var spans [][2]int
 
 	// Mirror the JS double-loop: outer over window size minus one
-	// (numWords), inner over start position.
-	for numWords := 0; numWords < len(words); numWords++ {
+	// (numWords), inner over start position. Windows wider than the widest
+	// key cannot match, and forming them all is cubic in the word count.
+	widestWindow := min(len(words), a.widestKey)
+	for numWords := 0; numWords < widestWindow; numWords++ {
 		for i := range words {
 			end := i + numWords + 1
 			if end > len(words) {
@@ -182,7 +191,7 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 			if !ok {
 				continue
 			}
-			if !shouldApplyCorrection(candidate, correction, upper, mode) {
+			if !guard.allows(candidate, correction) {
 				continue
 			}
 			result[i] = correction
@@ -225,7 +234,7 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 //     than it. Prevents "ASTHM" → "ASTHMA" while still typing.
 //   - Submit: skip when the input already CONTAINS the correction.
 //     Prevents "HIGH CHOLESTEROL" → "HIGH HIGH CHOLESTEROL".
-func shouldApplyCorrection(input, correction, upperHaystack string, mode AutocorrectMode) bool {
+func shouldApplyCorrection(input, correction string, inputContains func(string) bool, mode AutocorrectMode) bool {
 	upperCorrection := strings.ToUpper(correction)
 	if mode == AutocorrectModeKeyup {
 		if strings.Contains(upperCorrection, input) && len(upperCorrection) > len(input) {
@@ -234,7 +243,58 @@ func shouldApplyCorrection(input, correction, upperHaystack string, mode Autocor
 		return true
 	}
 	// Submit mode.
-	return !strings.Contains(upperHaystack, upperCorrection)
+	return !inputContains(upperCorrection)
+}
+
+// correctionGuard applies [shouldApplyCorrection] across one Correct call.
+// Searching the input once per correction is quadratic when the input holds
+// thousands of typos, so the first submit-mode check settles containment for
+// every correction the input can reach, in one pass over the input.
+type correctionGuard struct {
+	corrector *DefaultAutocorrector
+	words     []string
+	upper     string
+	mode      AutocorrectMode
+	present   map[string]bool
+}
+
+func (g *correctionGuard) allows(candidate, correction string) bool {
+	return shouldApplyCorrection(candidate, correction, g.inputContains, g.mode)
+}
+
+func (g *correctionGuard) inputContains(upperCorrection string) bool {
+	if g.present == nil {
+		g.present = presentSubstrings(g.upper, g.corrector.reachableCorrections(g.words))
+	}
+	return g.present[upperCorrection]
+}
+
+// reachableCorrections returns, uppercased and without repeats, every
+// correction whose key equals some window of words.
+func (a *DefaultAutocorrector) reachableCorrections(words []string) []string {
+	seen := make(map[string]bool)
+	var out []string
+	for width := 1; width <= min(len(words), a.widestKey); width++ {
+		for i := 0; i+width <= len(words); i++ {
+			correction, ok := a.typoMap[strings.Join(words[i:i+width], " ")]
+			if !ok {
+				continue
+			}
+			upperCorrection := strings.ToUpper(correction)
+			if !seen[upperCorrection] {
+				seen[upperCorrection] = true
+				out = append(out, upperCorrection)
+			}
+		}
+	}
+	return out
+}
+
+// keyWidth returns how many words a window must span to equal key. A
+// window of n whitespace-free words joined by single spaces holds exactly
+// n-1 spaces.
+func keyWidth(key string) int {
+	return strings.Count(key, " ") + 1
 }
 
 // splitWords splits on any whitespace run, mirroring the JS regex

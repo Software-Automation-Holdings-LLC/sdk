@@ -1067,6 +1067,9 @@ public interface IMatchAlgorithm
 namespace Isa.Sdk.Zyins.Reference;
     public string Normalize(...)
 
+=== Zyins/Reference/PatternAutomaton.cs ===
+namespace Isa.Sdk.Zyins.Reference;
+
 === Zyins/Reference/Reference.cs ===
 namespace Isa.Sdk.Zyins.Reference;
 public interface IConceptMatcher
