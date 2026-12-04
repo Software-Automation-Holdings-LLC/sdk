@@ -64,7 +64,7 @@ def test_autocorrect_submit_guard_matches_whole_token_not_substring() -> None:
     # The submit anti-duplication guard skips a correction only when it already
     # appears as a consecutive whole-token phrase, not when it is a substring
     # inside a larger token. "DOG" ⊂ "DOGMA" must NOT suppress CAT→DOG. Matches
-    # the locked TS containsPhrase.
+    # the locked TS PhraseIndex.
     ac = DefaultAutocorrector(typo_map={"CAT": "DOG"})
     assert ac.correct("cat dogma", mode="submit") == "DOG DOGMA"
     # When the correction IS a standalone token already present, skip applies.
