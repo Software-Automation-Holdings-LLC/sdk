@@ -7586,6 +7586,7 @@ export interface DefaultAutocorrectorOptions {
  */
 export declare class DefaultAutocorrector implements Autocorrector {
     private readonly typoMap;
+    private readonly longestKey;
     private readonly _versionTag;
     private readonly _onApplied;
     constructor(opts: DefaultAutocorrectorOptions);
@@ -7595,9 +7596,11 @@ export declare class DefaultAutocorrector implements Autocorrector {
      * Apply typo corrections.
      *
      * Mirrors the bpp2.0 algorithm:
-     *   1. Uppercase the input; tokenize on whitespace.
+     *   1. Uppercase the input; tokenize on whitespace. Text of more than
+     *      64 words returns verbatim and `onApplied` does not fire.
      *   2. For window size 1..wordCount, slide every contiguous n-gram.
-     *   3. Look up the n-gram in `typoMap`. Apply guard for the mode.
+     *   3. Look up the n-gram in `typoMap`. Apply guard for the mode. An
+     *      n-gram longer than the longest key cannot match and is never joined.
      *   4. Replace the matched span; mark positions consumed.
      *   5. Fill non-matched positions with the original (uppercased) word.
      *   6. Reassemble with single-space separator; preserve trailing space.
