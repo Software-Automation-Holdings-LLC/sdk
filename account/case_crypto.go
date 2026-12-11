@@ -132,6 +132,12 @@ func DecryptCase(product string, envelope CaseEnvelope, keyFragment string) (any
 	if err != nil {
 		return nil, err
 	}
+	// cipher.AEAD.Open panics on a nonce of the wrong size, and the envelope
+	// is untrusted wire data: reject it as a decrypt failure, never a crash.
+	if len(iv) != gcm.NonceSize() || len(tag) != gcm.Overhead() {
+		return nil, fmt.Errorf("%w: iv is %d bytes and tag is %d bytes, want %d and %d",
+			ErrCaseDecrypt, len(iv), len(tag), gcm.NonceSize(), gcm.Overhead())
+	}
 	plaintext, err := gcm.Open(nil, iv, append(ciphertext, tag...), []byte(product))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCaseDecrypt, err)
