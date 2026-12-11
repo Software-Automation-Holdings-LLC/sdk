@@ -84,6 +84,12 @@ export interface DefaultAutocorrectorOptions {
   readonly onApplied?: (event: AutocorrectAppliedEvent) => void;
 }
 
+// Picker text is a phrase. Past either bound the window scan is skipped
+// and the text is returned normalized, so no input makes one call's work
+// grow without limit.
+const MAX_INPUT_LENGTH = 16_384;
+const MAX_WORDS = 1_024;
+
 /**
  * Default autocorrector. Implements the n-gram sliding-window algorithm
  * from the bpp2.0 picker hook.
@@ -108,11 +114,13 @@ export interface DefaultAutocorrectorOptions {
  */
 export class DefaultAutocorrector implements Autocorrector {
   private readonly typoMap: ReadonlyMap<string, string>;
+  private readonly longestKeyWords: number;
   private readonly _versionTag: string | undefined;
   private readonly _onApplied: ((event: AutocorrectAppliedEvent) => void) | undefined;
 
   constructor(opts: DefaultAutocorrectorOptions) {
     this.typoMap = opts.typoMap;
+    this.longestKeyWords = longestKeyWordCount(opts.typoMap);
     this._versionTag = opts.versionTag;
     this._onApplied = opts.onApplied;
   }
@@ -127,11 +135,14 @@ export class DefaultAutocorrector implements Autocorrector {
    *
    * Mirrors the bpp2.0 algorithm:
    *   1. Uppercase the input; tokenize on whitespace.
-   *   2. For window size 1..wordCount, slide every contiguous n-gram.
+   *   2. For window size 1..longest typo-map key, slide every contiguous n-gram.
    *   3. Look up the n-gram in `typoMap`. Apply guard for the mode.
    *   4. Replace the matched span; mark positions consumed.
    *   5. Fill non-matched positions with the original (uppercased) word.
    *   6. Reassemble with single-space separator; preserve trailing space.
+   *
+   * Input longer than 16,384 characters or 1,024 words is returned
+   * normalized (steps 1 and 6 only) without corrections.
    */
   correct(text: string, options: AutocorrectOptions): string {
     if (!text) return text;
@@ -145,18 +156,19 @@ export class DefaultAutocorrector implements Autocorrector {
     // emit a double space (cross-language SDK contract requires single).
     const words = upper.split(/\s+/).filter((w) => w !== "");
     if (words.length === 0) return text;
-    if (this.typoMap.size === 0) return words.join(" ") + trailingWhitespace;
+    if (this.typoMap.size === 0 || text.length > MAX_INPUT_LENGTH || words.length > MAX_WORDS) {
+      return words.join(" ") + trailingWhitespace;
+    }
     const result: (string | undefined)[] = Array.from<string | undefined>({ length: words.length });
     const consumed = new Set<number>();
     let changed = false;
 
     // Process larger phrases first while keeping each pass to its exact
-    // n-gram size; shorter tail slices are handled by later passes.
-    for (let windowSize = words.length - 1; windowSize >= 0; windowSize--) {
-      for (let i = 0; i < words.length; i++) {
-        const ngram = words.slice(i, i + windowSize + 1);
-        if (ngram.length !== windowSize + 1) continue;
-        const key = ngram.join(" ");
+    // n-gram size. A window wider than the longest key can never match,
+    // so the widest pass is the longest key, not the whole input.
+    for (let width = Math.min(this.longestKeyWords, words.length); width >= 1; width--) {
+      for (let i = 0; i + width <= words.length; i++) {
+        const key = words.slice(i, i + width).join(" ");
 
         const correction = this.typoMap.get(key);
         if (correction === undefined) continue;
@@ -168,16 +180,13 @@ export class DefaultAutocorrector implements Autocorrector {
 
         if (!shouldCorrect) continue;
         if (result[i] !== undefined) continue;
-        if (windowOverlapsConsumed(consumed, i, ngram.length)) continue;
+        if (windowOverlapsConsumed(consumed, i, width)) continue;
 
         changed = true;
         result[i] = correction;
-        const windowLen = ngram.length;
-        for (let n = 0; n < windowLen; n++) {
-          const consumedIndex = i + n;
-          if (consumedIndex >= words.length) continue;
-          consumed.add(consumedIndex);
-          if (n > 0) result[consumedIndex] = undefined;
+        for (let n = 0; n < width; n++) {
+          consumed.add(i + n);
+          if (n > 0) result[i + n] = undefined;
         }
       }
     }
@@ -218,6 +227,13 @@ export class DefaultAutocorrector implements Autocorrector {
       ...(nextOnApplied !== undefined && { onApplied: nextOnApplied }),
     });
   }
+}
+
+/** Words of the longest key: the widest n-gram that can ever match. */
+function longestKeyWordCount(typoMap: ReadonlyMap<string, string>): number {
+  let longest = 0;
+  for (const key of typoMap.keys()) longest = Math.max(longest, key.split(" ").length);
+  return longest;
 }
 
 function containsPhrase(words: readonly string[], phrase: string): boolean {

@@ -11,7 +11,8 @@ namespace Isa\Sdk\Zyins\Reference;
  * Algorithm:
  *  1. Tokenize input on whitespace; uppercase.
  *  2. For window size 1..wordCount, slide every contiguous n-gram of
- *     input words.
+ *     input words that is no wider than the longest `typoMap` key.
+ *     Input past 16,384 bytes or 1,024 words skips to step 7.
  *  3. For each n-gram, lookup in `typoMap`.
  *  4. Skip on the typing-state guard:
  *     - {@see AutocorrectorInterface::MODE_KEYUP}: skip if
@@ -37,6 +38,18 @@ namespace Isa\Sdk\Zyins\Reference;
 final class DefaultAutocorrector implements AutocorrectorInterface
 {
     /**
+     * Picker text is a phrase. Past either bound the window scan is skipped
+     * and the text is returned normalized, so no input makes one call's
+     * work grow without limit.
+     */
+    private const MAX_INPUT_LENGTH = 16_384;
+
+    private const MAX_WORDS = 1_024;
+
+    /** Words of the longest key: the widest n-gram that can ever match. */
+    private readonly int $longestKeyWords;
+
+    /**
      * Optional callback fired on every successful correction; receives
      * an event payload describing the swap. `null` by default.
      *
@@ -55,6 +68,7 @@ final class DefaultAutocorrector implements AutocorrectorInterface
         ?\Closure $onApplied = null,
     ) {
         $this->onApplied = $onApplied;
+        $this->longestKeyWords = self::longestKeyWordCount($typoMap);
     }
 
     public function correct(string $text, string $mode = AutocorrectorInterface::MODE_SUBMIT): string
@@ -70,13 +84,21 @@ final class DefaultAutocorrector implements AutocorrectorInterface
         /** @var list<string> $words */
         $words = array_values($words);
         $wordCount = count($words);
+        if (strlen($text) > self::MAX_INPUT_LENGTH || $wordCount > self::MAX_WORDS) {
+            $nonEmpty = array_filter($words, static fn (string $word): bool => $word !== '');
+            return implode(' ', $nonEmpty) . $trailingWhitespace;
+        }
 
         $newArr = array_fill(0, $wordCount, null);
         /** @var array<int,true> $addedIndices */
         $addedIndices = [];
 
         for ($numWords = 0; $numWords < $wordCount; $numWords++) {
-            for ($i = 0; $i < $wordCount; $i++) {
+            // Slices clamp at the end of the input, so once the window is
+            // wider than the longest key only the tail slices are short
+            // enough to match; every earlier start is skipped unjoined.
+            $firstStart = $numWords < $this->longestKeyWords ? 0 : max(0, $wordCount - $this->longestKeyWords);
+            for ($i = $firstStart; $i < $wordCount; $i++) {
                 $toAdd = array_slice($words, $i, $numWords + 1);
                 $word = implode(' ', $toAdd);
                 if (! isset($this->typoMap[$word])) {
@@ -135,5 +157,15 @@ final class DefaultAutocorrector implements AutocorrectorInterface
             versionTag: $versionTag ?? $this->versionTag,
             onApplied: $onApplied ?? $this->onApplied,
         );
+    }
+
+    /** @param array<string,string> $typoMap */
+    private static function longestKeyWordCount(array $typoMap): int
+    {
+        $longest = 0;
+        foreach (array_keys($typoMap) as $key) {
+            $longest = max($longest, substr_count((string) $key, ' ') + 1);
+        }
+        return $longest;
     }
 }
