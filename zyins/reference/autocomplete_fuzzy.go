@@ -25,6 +25,10 @@ func autocompleteFuzzyThreshold(unitLength int) int {
 // Per-token matching keeps a short query ("chrons") from being swamped by the
 // edit distance of a long name ("CROHNSDISEASE"). Reuses the same primitives
 // as FuzzyMatchAlgorithm for cross-language parity.
+//
+// Catalog names share most of their tokens ("ACID", "HYDROCHLORIDE"), so
+// each distinct token is judged once per call: one phonetic encoding and one
+// distance check per query unit, whatever the number of names it appears in.
 func collectFuzzyAutocomplete(queryKey string, wordsInInput []string, candidates, alreadyMatched []CandidateConcept) []CandidateConcept {
 	if len(queryKey) == 0 {
 		return nil
@@ -37,40 +41,40 @@ func collectFuzzyAutocomplete(queryKey string, wordsInInput []string, candidates
 	if len(wordsInInput) <= 1 {
 		queryUnits = []string{queryKey}
 	}
-	queryCodes := make([]string, len(queryUnits))
-	for i, u := range queryUnits {
-		queryCodes[i] = doubleMetaphone(u).primary
+	queryCodes := make(map[string]struct{}, len(queryUnits))
+	for _, u := range queryUnits {
+		if code := doubleMetaphone(u).primary; code != "" {
+			queryCodes[code] = struct{}{}
+		}
 	}
+	tokenVerdicts := make(map[string]bool)
 	out := make([]CandidateConcept, 0)
 	for _, c := range candidates {
 		if _, ok := matched[autocompleteScoreKey(c)]; ok {
 			continue
 		}
-		if fuzzyMatchesAnyToken(queryUnits, queryCodes, tokenizeAutocomplete(c.Name)) {
-			out = append(out, c)
+		for _, token := range tokenizeAutocomplete(c.Name) {
+			verdict, judged := tokenVerdicts[token]
+			if !judged {
+				verdict = fuzzyMatchesToken(queryUnits, queryCodes, token)
+				tokenVerdicts[token] = verdict
+			}
+			if verdict {
+				out = append(out, c)
+				break
+			}
 		}
 	}
 	return out
 }
 
-func fuzzyMatchesAnyToken(queryUnits, queryCodes, candidateTokens []string) bool {
-	for u, unit := range queryUnits {
-		if len(unit) == 0 {
-			continue
-		}
+func fuzzyMatchesToken(queryUnits []string, queryCodes map[string]struct{}, token string) bool {
+	for _, unit := range queryUnits {
 		threshold := autocompleteFuzzyThreshold(len(unit))
-		code := queryCodes[u]
-		for _, token := range candidateTokens {
-			if len(token) == 0 {
-				continue
-			}
-			if optimalStringAlignmentDistance(unit, token, threshold) <= threshold {
-				return true
-			}
-			if len(code) > 0 && doubleMetaphone(token).primary == code {
-				return true
-			}
+		if optimalStringAlignmentDistance(unit, token, threshold) <= threshold {
+			return true
 		}
 	}
-	return false
+	_, ok := queryCodes[doubleMetaphone(token).primary]
+	return ok
 }
