@@ -22,11 +22,11 @@ module github.com/Software-Automation-Holdings-LLC/sdk
 
 go 1.26.1
 
-require golang.org/x/sync v0.22.0
+require golang.org/x/sync v0.25.0
 
 require (
 	connectrpc.com/connect v1.21.1
-	golang.org/x/text v0.41.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261123191846-1e707ab9fbc2
+	golang.org/x/text v0.44.0
+	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/protobuf v1.36.12
 )
