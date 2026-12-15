@@ -296,7 +296,9 @@ results = await asyncio.gather(*(one(r) for r in batch))
 ## Development
 
 ```bash
-hatch run test         # pytest
+# From the repository root:
+(cd packages/python && uv sync --extra dev)
+mise run sdk:python:test  # guarded project-local pytest
 hatch run lint         # ruff + mypy --strict
 hatch build            # wheel + sdist
 ```
@@ -304,7 +306,7 @@ hatch build            # wheel + sdist
 Live-integration tests run only when `ZYINS_TEST_TOKEN` is set:
 
 ```bash
-ZYINS_TEST_TOKEN=isa_test_... hatch run test -- -m integration
+ZYINS_TEST_TOKEN=isa_test_... mise run sdk:python:test -- tests -m integration
 ```
 
 ## Licenses and Ready
