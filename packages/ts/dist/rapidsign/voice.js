@@ -11,10 +11,11 @@
  *
  * Wire-mirrors the Go client's `Voice` (packages/go/rapidsign/voice.go).
  */
+import { isPathSegment, pathSegment } from "../core/internal/urlPath.js";
 import { fromHttpResponse, RapidSignError } from "./errors.js";
 /** Path prefixes (a single source of truth for routing). */
 const PATH = {
-    voiceCode: (signId) => `/v1/documents/${encodeURIComponent(signId)}/voice-code`,
+    voiceCode: (signId) => `/v1/documents/${pathSegment(signId)}/voice-code`,
 };
 /** Public service object exposed as `isa.rapidsign.voice`. */
 export class VoiceService {
@@ -122,6 +123,13 @@ function toWireScript(script) {
 function requireSignId(signId) {
     if (typeof signId !== "string" || signId.length === 0) {
         throw new RapidSignError.ValidationError("signId is required", {
+            httpStatus: 400,
+            requestId: "",
+            param: "signId",
+        });
+    }
+    if (!isPathSegment(signId)) {
+        throw new RapidSignError.ValidationError("signId must be a single URL path segment", {
             httpStatus: 400,
             requestId: "",
             param: "signId",

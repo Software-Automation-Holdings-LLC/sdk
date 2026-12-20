@@ -14,16 +14,17 @@
  * `cancel` throws `NotImplemented` until the matching server endpoint ships
  * (tracked in issue #38). The SDK surface is the product.
  */
+import { isPathSegment, pathSegment } from "../core/internal/urlPath.js";
 import { fromHttpResponse, RapidSignError } from "./errors.js";
 import { decodeGzipBase64 } from "./internal/decompress.js";
 import { isIso8601Duration, MAX_DURATION_MS, parseDuration } from "./internal/duration.js";
 /** Path prefixes (a single source of truth for routing). */
 const PATH = {
     documents: "/v1/documents",
-    document: (signId) => `/v1/documents/${encodeURIComponent(signId)}`,
-    notify: (signId) => `/v1/documents/${encodeURIComponent(signId)}/notify`,
-    download: (signId) => `/v1/documents/${encodeURIComponent(signId)}/download`,
-    cancel: (signId) => `/v1/documents/${encodeURIComponent(signId)}/cancel`,
+    document: (signId) => `/v1/documents/${pathSegment(signId)}`,
+    notify: (signId) => `/v1/documents/${pathSegment(signId)}/notify`,
+    download: (signId) => `/v1/documents/${pathSegment(signId)}/download`,
+    cancel: (signId) => `/v1/documents/${pathSegment(signId)}/cancel`,
 };
 /** Default poll interval and cap for awaitSignature. */
 const POLL_BASE_MS = 2_000;
@@ -449,6 +450,13 @@ function safeParseJson(body) {
 function requireSignId(signId) {
     if (typeof signId !== "string" || signId.length === 0) {
         throw new RapidSignError.ValidationError("signId is required", {
+            httpStatus: 400,
+            requestId: "",
+            param: "signId",
+        });
+    }
+    if (!isPathSegment(signId)) {
+        throw new RapidSignError.ValidationError("signId must be a single URL path segment", {
             httpStatus: 400,
             requestId: "",
             param: "signId",
