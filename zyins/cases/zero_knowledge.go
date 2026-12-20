@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/Software-Automation-Holdings-LLC/sdk/internal/urlpath"
 )
 
 // dataKeyBytes is the AES-256-GCM data-key length in bytes.
@@ -26,7 +28,7 @@ const gcmNonceBytes = 12
 // per-surface APIVersion map.
 const (
 	casesPutPath = "/v1/cases"
-	casesGetPath = "/v1/cases/" // id appended at call time
+	casesGetPath = "/v1/cases/" // escaped id segment appended at call time
 )
 
 // putWireBody is the JSON shape POSTed to /v1/cases. The platform
@@ -142,20 +144,17 @@ func (s *ZeroKnowledgeCaseStorage) Get(ctx context.Context, id, recallToken stri
 	if recallToken == "" {
 		return CaseRecord{}, errors.New("cases: Get requires a non-empty recall token")
 	}
+	segment, err := urlpath.Segment(id)
+	if err != nil {
+		return CaseRecord{}, fmt.Errorf("cases: Get id: %w", err)
+	}
 	dataKey, err := base64.RawURLEncoding.DecodeString(recallToken)
 	if err != nil {
 		return CaseRecord{}, fmt.Errorf("cases: decode recall token: %w", err)
 	}
-	raw, err := s.doer.Get(ctx, casesGetPath+id)
+	decoded, err := s.fetchEnvelope(ctx, casesGetPath+segment)
 	if err != nil {
-		if isNotFound(err) {
-			return CaseRecord{}, ErrNotFound
-		}
-		return CaseRecord{}, fmt.Errorf("cases: GET %s%s: %w", casesGetPath, id, err)
-	}
-	var decoded getWireResponse
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return CaseRecord{}, fmt.Errorf("cases: decode get response: %w", err)
+		return CaseRecord{}, err
 	}
 	ciphertext, err := base64.StdEncoding.DecodeString(decoded.Data.Ciphertext)
 	if err != nil {
@@ -179,6 +178,23 @@ func (s *ZeroKnowledgeCaseStorage) Get(ctx context.Context, id, recallToken stri
 		Body:     plaintext,
 		Metadata: decoded.Data.Metadata,
 	}, nil
+}
+
+// fetchEnvelope GETs the stored ciphertext envelope at path, mapping a
+// 404 to [ErrNotFound].
+func (s *ZeroKnowledgeCaseStorage) fetchEnvelope(ctx context.Context, path string) (getWireResponse, error) {
+	raw, err := s.doer.Get(ctx, path)
+	if err != nil {
+		if isNotFound(err) {
+			return getWireResponse{}, ErrNotFound
+		}
+		return getWireResponse{}, fmt.Errorf("cases: GET %s: %w", path, err)
+	}
+	var decoded getWireResponse
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return getWireResponse{}, fmt.Errorf("cases: decode get response: %w", err)
+	}
+	return decoded, nil
 }
 
 // generateKeyAndNonce produces a fresh AES-256 key and 96-bit nonce.
