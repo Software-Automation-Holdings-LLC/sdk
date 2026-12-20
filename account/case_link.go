@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/Software-Automation-Holdings-LLC/sdk/internal/urlpath"
 )
 
 // Zero-knowledge case share-link assembly + parsing, byte-compatible with the
@@ -150,8 +152,11 @@ func (s *CasesService) Open(ctx context.Context, link string) (*OpenResult, erro
 	if err != nil {
 		return nil, err
 	}
-	path := casesPath + "/" + url.PathEscape(parsed.Code)
-	respBody, err := s.client.signedDo(ctx, callArgs{method: http.MethodGet, path: path})
+	segment, err := urlpath.Segment(parsed.Code)
+	if err != nil {
+		return nil, fmt.Errorf("account: Cases.Open link code: %w", err)
+	}
+	respBody, err := s.client.signedDo(ctx, callArgs{method: http.MethodGet, path: casesPath + "/" + segment})
 	if err != nil {
 		return nil, fmt.Errorf("account: Cases.Open: %w", err)
 	}

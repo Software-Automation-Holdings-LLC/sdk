@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
+
+	"github.com/Software-Automation-Holdings-LLC/sdk/internal/urlpath"
 )
 
 const (
@@ -74,8 +75,11 @@ func (s *ReferenceDataService) getDataset(ctx context.Context, in ReferenceDataI
 	if in.Dataset == "" {
 		return nil, errors.New("account: ReferenceData.Get requires Dataset when Scope is 'dataset'")
 	}
-	path := datasetPrefix + url.PathEscape(in.Dataset)
-	body, err := s.client.signedDo(ctx, callArgs{method: http.MethodGet, path: path})
+	segment, err := urlpath.Segment(in.Dataset)
+	if err != nil {
+		return nil, fmt.Errorf("account: ReferenceData.Get Dataset: %w", err)
+	}
+	body, err := s.client.signedDo(ctx, callArgs{method: http.MethodGet, path: datasetPrefix + segment})
 	if err != nil {
 		return nil, fmt.Errorf("account: ReferenceData.Get dataset: %w", err)
 	}
