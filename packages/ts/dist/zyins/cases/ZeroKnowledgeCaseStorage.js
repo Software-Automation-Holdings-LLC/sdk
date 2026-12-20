@@ -18,6 +18,7 @@
 import { decryptCase, encryptCase } from "../../account/caseCrypto.js";
 import { isSuccess, signedCaseRequest } from "../../account/caseTransport.js";
 import { parseCaseDetail, parseCreatedId } from "../../account/caseWire.js";
+import { pathSegment } from "../../core/internal/urlPath.js";
 import { fromHttpResponse } from "../errors.js";
 /** Wire path for the opaque case store. Versioned by the `cases` surface. */
 const CASE_PATH = "/v1/case";
@@ -60,7 +61,7 @@ export class ZeroKnowledgeCaseStorage {
                 + "records are opaque ciphertext without the per-record key");
         }
         const ctx = this.contextOnce();
-        const path = `${CASE_PATH}/${encodeURIComponent(id)}`;
+        const path = `${CASE_PATH}/${pathSegment(id)}`;
         const response = await signedCaseRequest({ method: "GET", path, body: "" }, ctx);
         if (response.status === HTTP_NOT_FOUND)
             return null;
