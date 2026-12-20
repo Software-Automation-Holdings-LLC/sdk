@@ -413,6 +413,9 @@ public class HttpClientTransport : ITransport
     public HttpClientTransport Default(...)
     public Task<TransportResponse> SendAsync(...)
 
+=== Core/UrlPath.cs ===
+namespace Isa.Sdk.Core;
+
 === IsaClient.Autocorrector.cs ===
 namespace Isa.Sdk;
 public class IsaClient
