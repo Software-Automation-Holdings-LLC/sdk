@@ -301,6 +301,14 @@ final readonly class Isa
         $resolvedStore->set(CredentialState::STORE_KEY_DEVICE_ID, $resolvedDevice);
         $stashedKey = $resolvedStore->get(CredentialState::STORE_KEY_LICENSE) ?? '';
 
+        $licenseAuth = ZyinsAuth::license(
+            $resolvedKey,
+            $resolvedEmail,
+            $stashedKey === '' ? null : $stashedKey,
+            $resolvedKey,
+            $resolvedDevice,
+        );
+
         $state = new CredentialState(
             email: $resolvedEmail,
             keycode: $resolvedKey,
@@ -310,8 +318,16 @@ final readonly class Isa
             store: $resolvedStore,
         );
 
+        // Activation issues the license key that signs; adopt it here so the
+        // transport signs with the live key rather than the construction-time
+        // snapshot. Deactivation clears it the same way.
+        $state->onLicenseRefreshed(static function (LicenseRefreshedEvent $event) use ($licenseAuth): void {
+            $licenseAuth->licenseKey = $event->licenseKey === '' ? null : $event->licenseKey;
+            $licenseAuth->orderId = $event->orderId;
+        });
+
         return new self(
-            token: ZyinsAuth::license($resolvedKey, $resolvedEmail),
+            token: $licenseAuth,
             logger: $logger,
             credentialState: $state,
             autocorrector: $autocorrector,

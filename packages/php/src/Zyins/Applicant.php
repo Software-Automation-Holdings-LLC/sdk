@@ -16,7 +16,7 @@ use Isa\Sdk\Catalog\State;
  * objects stay in the domain language.
  *
  * Sex / NicotineUsage live here as nested string-backed enums to avoid
- * top-level namespace sprawl; PHP 8.2 enum-as-property is fully
+ * top-level namespace sprawl; PHP 8.3 enum-as-property is fully
  * readonly-compatible.
  *
  * The `$state` constructor parameter accepts either the typed

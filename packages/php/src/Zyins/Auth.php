@@ -20,7 +20,7 @@ use InvalidArgumentException;
  * prefix is permitted (forward-compatibility for future modes) and
  * surfaced via {@see Auth::isRecognizedPrefix()}.
  */
-final readonly class Auth
+final class Auth
 {
     public const PREFIX_LIVE = 'isa_live_';
     public const PREFIX_TEST = 'isa_test_';
@@ -37,6 +37,12 @@ final readonly class Auth
         // dropped at construction — the proxy.call boundary now requires
         // it so the surgical fix is to preserve it through Auth.
         public ?string $sessionSecret = null,
+        // License-mode signing material. Mutable so activation can adopt a
+        // freshly issued key without rebuilding the client.
+        public ?string $licenseKey = null,
+        public ?string $orderId = null,
+        public ?string $email = null,
+        public ?string $deviceId = null,
     ) {
         if (trim($this->scheme) === '') {
             throw new InvalidArgumentException('Isa\\Sdk\\Zyins\\Auth refuses an empty scheme');
@@ -56,17 +62,68 @@ final readonly class Auth
         }
     }
 
-    /** Build a License-mode credential from the public/public tuple. */
-    public static function license(string $keycode, string $email): self
-    {
+    /**
+     * Build a License-mode credential.
+     *
+     * Production verifies `base64("<licenseKey>:<orderId>:<email>")`. The
+     * three-part payload is produced when a license key is known; the legacy
+     * two-part payload is kept for callers that only have the keycode.
+     */
+    public static function license(
+        string $keycode,
+        string $email,
+        ?string $licenseKey = null,
+        ?string $orderId = null,
+        ?string $deviceId = null,
+    ): self {
         if ($keycode === '') {
             throw new InvalidArgumentException('Isa\\Sdk\\Zyins\\Auth::license requires a non-empty keycode');
         }
         if ($email === '') {
             throw new InvalidArgumentException('Isa\\Sdk\\Zyins\\Auth::license requires a non-empty email');
         }
-        $packed = base64_encode($keycode . ':' . $email);
-        return new self(token: $packed, scheme: self::SCHEME_LICENSE);
+        $order = $orderId ?? $keycode;
+        $payload = $licenseKey !== null && $licenseKey !== ''
+            ? $licenseKey . ':' . $order . ':' . $email
+            : $keycode . ':' . $email;
+
+        return new self(
+            token: base64_encode($payload),
+            scheme: self::SCHEME_LICENSE,
+            licenseKey: $licenseKey,
+            orderId: $order,
+            email: $email,
+            deviceId: $deviceId,
+        );
+    }
+
+    /** True iff this credential signs license requests. */
+    public function isLicense(): bool
+    {
+        return $this->scheme === self::SCHEME_LICENSE;
+    }
+
+    /**
+     * Signature headers for a license-mode request, or [] when this
+     * credential carries no signing material.
+     *
+     * @return array<string,string>
+     */
+    public function licenseHeaders(string $method, string $requestUri, string $body): array
+    {
+        if (!$this->isLicense() || $this->licenseKey === null || $this->deviceId === null) {
+            return [];
+        }
+
+        return LicenseSignature::headers(
+            licenseKey: $this->licenseKey,
+            orderId: $this->orderId ?? '',
+            email: $this->email ?? '',
+            deviceId: $this->deviceId,
+            method: $method,
+            requestUri: $requestUri,
+            body: $body,
+        );
     }
 
     /**

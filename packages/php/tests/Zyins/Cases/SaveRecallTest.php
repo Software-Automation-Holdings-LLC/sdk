@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Isa\Sdk\Tests\Zyins\Cases;
 
+use Isa\Sdk\Account\CaseCrypto;
+use Isa\Sdk\Account\CaseDecryptException;
 use Isa\Sdk\Tests\Zyins\Support\FixedKeySource;
 use Isa\Sdk\Tests\Zyins\Support\MockHttpClient;
 use Isa\Sdk\Zyins\Cases\CaseRecord;
 use Isa\Sdk\Zyins\Cases\CaseStorage;
 use Isa\Sdk\Zyins\Cases\CaseStoragePutResult;
 use Isa\Sdk\Zyins\Cases\ZeroKnowledgeCaseStorage;
+use Isa\Sdk\Zyins\Exception\IsaException;
 use Isa\Sdk\Zyins\ZyInsClient;
 use PHPUnit\Framework\TestCase;
 
@@ -28,7 +31,7 @@ final class SaveRecallTest extends TestCase
 
     public function testSaveDelegatesToConfiguredCaseStorage(): void
     {
-        $stub = new class implements CaseStorage {
+        $stub = new class () implements CaseStorage {
             /** @var list<CaseRecord> */
             public array $captured = [];
 
@@ -58,7 +61,7 @@ final class SaveRecallTest extends TestCase
 
     public function testRecallDelegatesToConfiguredCaseStorage(): void
     {
-        $stub = new class implements CaseStorage {
+        $stub = new class () implements CaseStorage {
             public ?string $seenId = null;
             public ?string $seenToken = null;
 
@@ -87,7 +90,7 @@ final class SaveRecallTest extends TestCase
 
     public function testRecallReturnsNullWhenAdapterReportsMiss(): void
     {
-        $stub = new class implements CaseStorage {
+        $stub = new class () implements CaseStorage {
             public function put(CaseRecord $record): CaseStoragePutResult
             {
                 return new CaseStoragePutResult(id: 'unused');
@@ -106,16 +109,12 @@ final class SaveRecallTest extends TestCase
     public function testDefaultCaseStorageIsZeroKnowledgeWhenOmitted(): void
     {
         // No caseStorage override → save() must hit /v1/case via the
-        // default ZeroKnowledgeCaseStorage adapter.
+        // default ZeroKnowledgeCaseStorage adapter with ciphertext only.
         $http = new MockHttpClient();
         $http->queue(201, json_encode([
             'data' => ['id' => 'case_zk_1'],
         ], JSON_THROW_ON_ERROR));
-        $client = new ZyInsClient(
-            token: self::FIXTURE_TOKEN,
-            httpClient: $http,
-            idempotency: new FixedKeySource(self::FIXED_IDEM),
-        );
+        $client = $this->defaultClient($http);
 
         $result = $client->cases->save(new CaseRecord(
             product: 'zyins',
@@ -123,29 +122,64 @@ final class SaveRecallTest extends TestCase
         ));
 
         self::assertSame('case_zk_1', $result->id);
-        self::assertNull($result->recallToken, 'default adapter does not mint a recall token in this minor');
+        self::assertNotNull($result->recallToken, 'default adapter must mint a client-held recall key');
         self::assertCount(1, $http->requests);
         $req = $http->lastRequest();
         self::assertSame('POST', $req->getMethod());
         self::assertStringEndsWith('/v1/case', (string) $req->getUri());
+        $posted = (string) $req->getBody();
+        self::assertStringNotContainsString('answers', $posted);
+        self::assertStringNotContainsString($result->recallToken, $posted);
+        /** @var array<string,mixed> $body */
+        $body = json_decode($posted, associative: true, flags: JSON_THROW_ON_ERROR);
+        $keys = array_keys($body);
+        sort($keys);
+        self::assertSame(['ciphertext', 'iv', 'product', 'tag'], $keys);
     }
 
     public function testDefaultCaseStorageReturnsNullOn404Recall(): void
     {
         $http = new MockHttpClient();
         $http->queue(404, '');
-        $client = new ZyInsClient(
-            token: self::FIXTURE_TOKEN,
-            httpClient: $http,
-            idempotency: new FixedKeySource(self::FIXED_IDEM),
-        );
 
-        $record = $client->cases->recall('case_missing');
+        $record = $this->defaultClient($http)->cases->recall('case_missing', self::anyRecallToken());
 
         self::assertNull($record);
     }
 
-    public function testDefaultCaseStorageDecodesRecallEnvelope(): void
+    public function testDefaultCaseStorageDecryptsRecallEnvelopeWithTheRecallToken(): void
+    {
+        $sealed = (new CaseCrypto())->encrypt('zyins', ['answers' => ['age' => 64]]);
+        $http = new MockHttpClient();
+        $http->queue(200, json_encode([
+            'data' => [
+                'product' => 'zyins',
+                'ciphertext' => $sealed->envelope->ciphertext,
+                'iv' => $sealed->envelope->iv,
+                'tag' => $sealed->envelope->tag,
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $record = $this->defaultClient($http)->cases->recall('case_zk_1', $sealed->keyFragment);
+
+        self::assertNotNull($record);
+        self::assertSame('zyins', $record->product);
+        self::assertSame(['answers' => ['age' => 64]], $record->payload);
+    }
+
+    public function testDefaultCaseStorageRecallRefusesWithoutTheRecallTokenBeforeAnyRequest(): void
+    {
+        $http = new MockHttpClient();
+
+        try {
+            $this->defaultClient($http)->cases->recall('case_zk_1');
+            self::fail('recall without a recall token must throw');
+        } catch (\InvalidArgumentException) {
+            self::assertCount(0, $http->requests);
+        }
+    }
+
+    public function testDefaultCaseStorageRecallRejectsAPlaintextBody(): void
     {
         $http = new MockHttpClient();
         $http->queue(200, json_encode([
@@ -154,17 +188,27 @@ final class SaveRecallTest extends TestCase
                 'payload' => ['answers' => ['age' => 64]],
             ],
         ], JSON_THROW_ON_ERROR));
-        $client = new ZyInsClient(
-            token: self::FIXTURE_TOKEN,
-            httpClient: $http,
-            idempotency: new FixedKeySource(self::FIXED_IDEM),
-        );
 
-        $record = $client->cases->recall('case_zk_1');
+        $this->expectException(IsaException::class);
+        $this->defaultClient($http)->cases->recall('case_zk_1', self::anyRecallToken());
+    }
 
-        self::assertNotNull($record);
-        self::assertSame('zyins', $record->product);
-        self::assertSame(['answers' => ['age' => 64]], $record->payload);
+    public function testDefaultCaseStorageRecallWithAWrongKeyFailsAuthentication(): void
+    {
+        $sealed = (new CaseCrypto())->encrypt('zyins', ['answers' => ['age' => 64]]);
+        $other = (new CaseCrypto())->encrypt('zyins', ['unrelated' => true]);
+        $http = new MockHttpClient();
+        $http->queue(200, json_encode([
+            'data' => [
+                'product' => 'zyins',
+                'ciphertext' => $sealed->envelope->ciphertext,
+                'iv' => $sealed->envelope->iv,
+                'tag' => $sealed->envelope->tag,
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->expectException(CaseDecryptException::class);
+        $this->defaultClient($http)->cases->recall('case_zk_1', $other->keyFragment);
     }
 
     public function testSaveRecallRoundTripPreservesProductAndPayload(): void
@@ -195,6 +239,20 @@ final class SaveRecallTest extends TestCase
         $client = $this->client();
         $this->expectException(\InvalidArgumentException::class);
         $client->cases->recall('');
+    }
+
+    private function defaultClient(MockHttpClient $http): ZyInsClient
+    {
+        return new ZyInsClient(
+            token: self::FIXTURE_TOKEN,
+            httpClient: $http,
+            idempotency: new FixedKeySource(self::FIXED_IDEM),
+        );
+    }
+
+    private static function anyRecallToken(): string
+    {
+        return (new CaseCrypto())->encrypt('zyins', [])->keyFragment;
     }
 
     private function client(?CaseStorage $caseStorage = null): ZyInsClient

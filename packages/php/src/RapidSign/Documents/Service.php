@@ -6,6 +6,7 @@ namespace Isa\Sdk\RapidSign\Documents;
 
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
+use Isa\Sdk\Core\UrlPath;
 use Isa\Sdk\RapidSign\Clock;
 use Isa\Sdk\RapidSign\Exception\DeadlineExceededException;
 use Isa\Sdk\RapidSign\Exception\NotFoundException;
@@ -85,7 +86,7 @@ final readonly class Service
         }
         $this->callJson(
             'POST',
-            self::PATH_DOCUMENTS . '/' . rawurlencode($resolvedSignId) . '/notify',
+            self::PATH_DOCUMENTS . '/' . UrlPath::segment($resolvedSignId) . '/notify',
             $notifyBody,
             $this->transport->idempotency->next(),
         );
@@ -102,7 +103,7 @@ final readonly class Service
     public function get(string $signId, ?string $sessionId = null, ?int $deadlineMs = null): Signature
     {
         $this->requireSignId($signId);
-        $path = self::PATH_DOCUMENTS . '/' . rawurlencode($signId);
+        $path = self::PATH_DOCUMENTS . '/' . UrlPath::segment($signId);
         $query = $this->querystring(['session_id' => $sessionId]);
         $url = $this->transport->baseUrl . $path . $query;
 
@@ -178,7 +179,7 @@ final readonly class Service
     public function download(string $signId, ?string $sessionId = null): string
     {
         $this->requireSignId($signId);
-        $path = self::PATH_DOCUMENTS . '/' . rawurlencode($signId) . '/download';
+        $path = self::PATH_DOCUMENTS . '/' . UrlPath::segment($signId) . '/download';
         $url = $this->transport->baseUrl . $path . $this->querystring(['session_id' => $sessionId]);
 
         $attempt = 0;
@@ -476,7 +477,7 @@ final readonly class Service
      */
     private function probeStoredDocumentSafely(string $signId): ?bool
     {
-        $url = $this->transport->baseUrl . self::PATH_DOCUMENTS . '/' . rawurlencode($signId) . '/download';
+        $url = $this->transport->baseUrl . self::PATH_DOCUMENTS . '/' . UrlPath::segment($signId) . '/download';
         try {
             $response = $this->transport->send('GET', $url, [], '');
         } catch (UnknownException) {
@@ -568,6 +569,12 @@ final readonly class Service
         if ($signId === '') {
             throw new ValidationException(
                 message: 'signId is required',
+                param: 'signId',
+            );
+        }
+        if (! UrlPath::isSegment($signId)) {
+            throw new ValidationException(
+                message: 'signId must be a single URL path segment',
                 param: 'signId',
             );
         }

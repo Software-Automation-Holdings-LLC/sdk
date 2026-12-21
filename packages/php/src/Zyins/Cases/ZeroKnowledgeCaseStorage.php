@@ -4,27 +4,34 @@ declare(strict_types=1);
 
 namespace Isa\Sdk\Zyins\Cases;
 
+use InvalidArgumentException;
+use Isa\Sdk\Account\CaseCrypto;
+use Isa\Sdk\Account\CaseEnvelope;
+use Isa\Sdk\Core\UrlPath;
 use Isa\Sdk\Zyins\Exception\IsaException;
 use Isa\Sdk\Zyins\RequestOptions;
 use Isa\Sdk\Zyins\Transport;
-use InvalidArgumentException;
 
 /**
- * Default {@see CaseStorage} adapter — preserves the locked E2EE Phase 2
- * contract on the wire shape: opaque JSON envelope posted to
- * `POST /v1/case`, opaque envelope fetched from `GET /v1/case/{id}`.
+ * Default {@see CaseStorage} adapter — the E2EE Phase 2 contract.
  *
- * The TS canonical implementation (see
- * `packages/ts/src/zyins/cases/ZeroKnowledgeCaseStorage.ts`) layers
- * AES-256-GCM encryption of the payload before the wire call and
- * returns the base64url key as `recallToken`. This PHP adapter ships
- * the locked surface today; the crypto envelope is a follow-up
- * (tracked alongside the parallel sdk-php case-store-e2ee work) — until
- * then `recallToken` is `null` and the payload travels as plain JSON
- * inside the envelope.
+ * Put mints a fresh AES-GCM data key, encrypts the payload client-side
+ * with `product` bound as additional authenticated data, posts only the
+ * opaque envelope (`product`, `ciphertext`, `iv`, `tag`) to
+ * `POST /v1/case`, and returns the base64url key as `recallToken`.
+ * Get fetches the envelope from `GET /v1/case/{id}` and decrypts it
+ * locally with that token. The server never holds key material, so it
+ * cannot read a record and cannot hand one back in the clear.
+ *
+ * Byte-compatible with the TS canon
+ * (`packages/ts/src/zyins/cases/ZeroKnowledgeCaseStorage.ts`) through the
+ * shared {@see CaseCrypto} envelope that `$isa->account->cases->share()`
+ * also uses.
  *
  * Recall returns `null` on `404` (absent / expired — by design no
  * distinction); any other non-2xx surfaces as an {@see IsaException}.
+ *
+ * HARD RULE — never log the recall token. It is the capability.
  */
 final class ZeroKnowledgeCaseStorage implements CaseStorage
 {
@@ -33,8 +40,10 @@ final class ZeroKnowledgeCaseStorage implements CaseStorage
     /** Status code that maps to a `null` record on recall. */
     private const HTTP_NOT_FOUND = 404;
 
-    public function __construct(private readonly Transport $transport)
-    {
+    public function __construct(
+        private readonly Transport $transport,
+        private readonly CaseCrypto $crypto = new CaseCrypto(),
+    ) {
     }
 
     public function put(CaseRecord $record): CaseStoragePutResult
@@ -49,15 +58,17 @@ final class ZeroKnowledgeCaseStorage implements CaseStorage
                 'ZeroKnowledgeCaseStorage::put: CaseRecord->payload must not be null',
             );
         }
-        $body = [
+        $sealed = $this->crypto->encrypt($record->product, $record->payload);
+        $response = $this->transport->post(self::CASE_PATH, [
             'product' => $record->product,
-            'payload' => $record->payload,
-        ];
-        $response = $this->transport->post(self::CASE_PATH, $body);
-        /** @var array<string,mixed> $data */
-        $data = $response->data;
-        $id = self::pickId($data);
-        return new CaseStoragePutResult(id: $id, recallToken: null);
+            'ciphertext' => $sealed->envelope->ciphertext,
+            'iv' => $sealed->envelope->iv,
+            'tag' => $sealed->envelope->tag,
+        ]);
+        return new CaseStoragePutResult(
+            id: self::pickId($response->data),
+            recallToken: $sealed->keyFragment,
+        );
     }
 
     public function get(string $id, ?string $recallToken = null): ?CaseRecord
@@ -67,20 +78,43 @@ final class ZeroKnowledgeCaseStorage implements CaseStorage
                 'ZeroKnowledgeCaseStorage::get: id must be non-empty',
             );
         }
-        $path = self::CASE_PATH . '/' . rawurlencode($id);
+        if ($recallToken === null || $recallToken === '') {
+            throw new InvalidArgumentException(
+                'ZeroKnowledgeCaseStorage::get: requires the recallToken returned from put — '
+                . 'records are opaque ciphertext without the per-record key',
+            );
+        }
+        $data = $this->fetchCaseBody($id);
+        if ($data === null) {
+            return null;
+        }
+        $product = self::stringField($data, 'product');
+        $envelope = new CaseEnvelope(
+            ciphertext: self::stringField($data, 'ciphertext'),
+            iv: self::stringField($data, 'iv'),
+            tag: self::stringField($data, 'tag'),
+        );
+        return new CaseRecord(
+            product: $product,
+            payload: $this->crypto->decrypt($product, $envelope, $recallToken),
+        );
+    }
+
+    /**
+     * @return array<int|string,mixed>|null `null` when the case is absent.
+     */
+    private function fetchCaseBody(string $id): ?array
+    {
+        $path = self::CASE_PATH . '/' . UrlPath::segment($id);
         // `sendRaw` bypasses the 4xx/5xx exception funnel so a 404 can
-        // map cleanly to `null` (absent/expired — by design no
-        // distinction); any other non-2xx is re-thrown through the
-        // shared mapping.
+        // map cleanly to `null`; any other non-2xx is re-thrown through
+        // the shared mapping.
         $raw = $this->transport->sendRaw('GET', $path, null, RequestOptions::default());
         if ($raw->status === self::HTTP_NOT_FOUND) {
             return null;
         }
         if ($raw->status < 200 || $raw->status >= 300) {
             throw Transport::exceptionFromRaw($raw);
-        }
-        if ($raw->body === '') {
-            return null;
         }
         try {
             /** @var mixed $decoded */
@@ -93,10 +127,9 @@ final class ZeroKnowledgeCaseStorage implements CaseStorage
             );
         }
         if (! is_array($decoded)) {
-            return null;
+            throw self::invalidResponse('response body is not a case envelope');
         }
-        $data = is_array($decoded['data'] ?? null) ? $decoded['data'] : $decoded;
-        return self::recordFromWire($data);
+        return is_array($decoded['data'] ?? null) ? $decoded['data'] : $decoded;
     }
 
     /**
@@ -120,17 +153,20 @@ final class ZeroKnowledgeCaseStorage implements CaseStorage
     /**
      * @param array<int|string,mixed> $data
      */
-    private static function recordFromWire(array $data): ?CaseRecord
+    private static function stringField(array $data, string $field): string
     {
-        $product = $data['product'] ?? null;
-        if (! is_string($product) || $product === '') {
-            return null;
+        $value = $data[$field] ?? null;
+        if (! is_string($value) || $value === '') {
+            throw self::invalidResponse("case envelope missing {$field}");
         }
-        // The legacy server returns the original input under `input`;
-        // the opaque path will replace it with `ciphertext`/`iv`/`tag`.
-        // Either way, surface the body verbatim so the consumer (or a
-        // future decrypting adapter) decides how to interpret it.
-        $payload = $data['payload'] ?? $data['input'] ?? null;
-        return new CaseRecord(product: $product, payload: $payload);
+        return $value;
+    }
+
+    private static function invalidResponse(string $reason): IsaException
+    {
+        return new IsaException(
+            message: 'ZeroKnowledgeCaseStorage::get: ' . $reason,
+            errorCode: 'invalid_response',
+        );
     }
 }
