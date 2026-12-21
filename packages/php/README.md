@@ -6,8 +6,8 @@ workflows), `proxy` (`/v1/call` Algosure-HMAC bridge).
 
 The canonical surface across SDK languages is the unified JS package at
 `packages/ts/src/` ([entry](../ts/src/index.ts)). This PHP package mirrors
-that surface in idiomatic PHP 8.2 — `readonly` classes, constructor
-promotion, named-args, PSR-18 transport.
+that surface in idiomatic PHP 8.3 — typed class constants, `readonly` classes,
+constructor promotion, named-args, PSR-18 transport. PHP 8.3 or later is required.
 
 ## Install
 

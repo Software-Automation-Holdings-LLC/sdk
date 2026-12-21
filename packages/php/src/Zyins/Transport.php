@@ -176,6 +176,12 @@ final readonly class Transport
             $headers[$name] = $value;
         }
 
+        // License mode signs the exact bytes sent; the bundle replaces the
+        // bare Authorization header assembled above.
+        foreach ($this->auth->licenseHeaders($method, $path, $rawBody ?? '') as $name => $value) {
+            $headers[$name] = $value;
+        }
+
         $request = new Request($method, $this->baseUrl . $path, $headers, $rawBody ?? '');
         $this->logger->logRequest($request);
         try {
@@ -229,6 +235,12 @@ final readonly class Transport
             $headers['Idempotency-Key'] = $idempotencyKey;
         }
         foreach ($options->extraHeaders as $name => $value) {
+            $headers[$name] = $value;
+        }
+
+        // License mode signs the exact bytes sent; the bundle replaces the
+        // bare Authorization header assembled above.
+        foreach ($this->auth->licenseHeaders($method, $path, $rawBody) as $name => $value) {
             $headers[$name] = $value;
         }
 

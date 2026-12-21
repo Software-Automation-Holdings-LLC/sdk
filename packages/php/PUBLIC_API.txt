@@ -471,6 +471,12 @@ namespace Isa\Sdk\Core;
 interface TokenSource
     public function token() : string
 
+=== Core/UrlPath.php ===
+namespace Isa\Sdk\Core;
+class UrlPath
+    public function isSegment(string $value) : bool
+    public function segment(string $value) : string
+
 === Isa.php ===
 namespace Isa\Sdk;
 class Isa
@@ -877,8 +883,10 @@ class Applicant
 === Zyins/Auth.php ===
 namespace Isa\Sdk\Zyins;
 class Auth
-    public function __construct(public string $token, public string $scheme = self::SCHEME_BEARER, // Session-mode credentials carry the HMAC signing secret here; // null for Bearer / License modes. Previously this field was // dropped at construction — the proxy.call boundary now requires // it so the surgical fix is to preserve it through Auth. public ?string $sessionSecret = null,)
-    public function license(string $keycode, string $email) : self
+    public function __construct(public string $token, public string $scheme = self::SCHEME_BEARER, // Session-mode credentials carry the HMAC signing secret here; // null for Bearer / License modes. Previously this field was // dropped at construction — the proxy.call boundary now requires // it so the surgical fix is to preserve it through Auth. public ?string $sessionSecret = null, // License-mode signing material. Mutable so activation can adopt a // freshly issued key without rebuilding the client. public ?string $licenseKey = null, public ?string $orderId = null, public ?string $email = null, public ?string $deviceId = null,)
+    public function license(string $keycode, string $email, ?string $licenseKey = null, ?string $orderId = null, ?string $deviceId = null,) : self
+    public function isLicense() : bool
+    public function licenseHeaders(string $method, string $requestUri, string $body) : array
     public function session(string $sid, string $sessionSecret) : self
     public function isSession() : bool
     public function isRecognizedPrefix() : bool
@@ -944,7 +952,7 @@ class Service
 === Zyins/Cases/ZeroKnowledgeCaseStorage.php ===
 namespace Isa\Sdk\Zyins\Cases;
 class ZeroKnowledgeCaseStorage implements CaseStorage
-    public function __construct(private readonly Transport $transport)
+    public function __construct(private readonly Transport $transport, private readonly CaseCrypto $crypto = new CaseCrypto(),)
     public function put(CaseRecord $record) : CaseStoragePutResult
     public function get(string $id, ?string $recallToken = null) : ?CaseRecord
 
@@ -1098,6 +1106,18 @@ class LegacyWire
     public function prequalifyBodyFromApplicant(Applicant $applicant, int $faceValue) : array
     public function quoteBodyFromApplicant(Applicant $applicant, int $faceValue) : array
     public function faceAmountFromCoverage(Coverage $coverage) : int
+
+=== Zyins/LicenseSignature.php ===
+namespace Isa\Sdk\Zyins;
+class LicenseSignature
+    public function headers(string $licenseKey, string $orderId, string $email, string $deviceId, string $method, string $requestUri, string $body, ?int $timestampMs = null,) : array
+    public function stripQuotes(string $value) : string
+    public const HEADER_AUTHORIZATION
+    public const HEADER_DEVICE_ID
+    public const HEADER_DEVICE_SIGNATURE
+    public const HEADER_LICENSE_METHOD
+    public const HEADER_LICENSE_URI
+    public const HEADER_LICENSE_TIMESTAMP
 
 === Zyins/Licenses/ActivateAuth.php ===
 namespace Isa\Sdk\Zyins\Licenses;
@@ -1270,9 +1290,10 @@ class IsaCreateOptions
 === Zyins/Options/LicenseAuth.php ===
 namespace Isa\Sdk\Zyins\Options;
 class LicenseAuth implements AuthSupplier
-    public function __construct(public ?string $keycode = null, public ?string $email = null,)
+    public function __construct(public ?string $keycode = null, public ?string $email = null, public ?string $licenseKey = null, public ?string $orderId = null, public ?string $deviceId = null,)
     public function kind() : string
-    public function fromKeycode(string $keycode, string $email) : self
+    public function fromKeycode(string $keycode, string $email, ?string $licenseKey = null, ?string $orderId = null, ?string $deviceId = null,) : self
+    public function signBody(string $method, string $requestUri, string $body, ?int $timestampMs = null) : array
     public function fromEnv() : self
 
 === Zyins/Options/LocalEngine.php ===

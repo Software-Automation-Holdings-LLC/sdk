@@ -79,10 +79,27 @@ final class CredentialState
         }
     }
 
-    /** Clear the stashed license key (post-deactivate). */
+    /**
+     * Clear the stashed license key (post-deactivate) and notify
+     * subscribers, so a signature minted under the old key stops being
+     * emitted.
+     */
     public function clearLicenseKey(): void
     {
         $this->licenseKey = '';
         $this->store->remove(self::STORE_KEY_LICENSE);
+        $event = new LicenseRefreshedEvent(
+            licenseKey: '',
+            deviceId: $this->deviceId,
+            email: $this->email,
+            orderId: $this->orderId,
+        );
+        foreach ($this->listeners as $listener) {
+            try {
+                $listener($event);
+            } catch (\Throwable) {
+                // Side-effect-only listeners must not break deactivation.
+            }
+        }
     }
 }

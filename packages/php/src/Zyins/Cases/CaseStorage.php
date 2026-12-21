@@ -18,7 +18,7 @@ namespace Isa\Sdk\Zyins\Cases;
  * record and the share link is a redirect into the carrier's portal.
  *
  * Adapters MUST treat `$recallToken` as opaque. The default returns a
- * base64url AES-256-GCM data key; a carrier may return a signed bearer
+ * base64url AES-GCM data key; a carrier may return a signed bearer
  * token, an SSO handoff blob, or omit the token entirely. Consumers
  * thread it through unchanged.
  *
