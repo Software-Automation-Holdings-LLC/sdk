@@ -125,7 +125,7 @@ export async function activate(
   if (response.status >= 200 && response.status < 300) {
     return parseActivate(response.body);
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /**
@@ -151,7 +151,7 @@ export async function check(
   if (response.status >= 200 && response.status < 300) {
     return parseCheck(response.body);
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /**
@@ -176,7 +176,7 @@ export async function deactivate(
   if (response.status >= 200 && response.status < 300) {
     return parseDeactivate(response.body);
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 function validateActivateRequest(request: LicenseActivateRequest): void {

@@ -65,7 +65,7 @@ export async function lookup(ctx: BrandingContext): Promise<BrandingDetail> {
   if (response.status >= 200 && response.status < 300) {
     return parseBrandingResponse(response.body);
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 function parseBrandingResponse(body: string): BrandingDetail {

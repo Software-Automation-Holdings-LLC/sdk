@@ -58,7 +58,7 @@ export async function create(request, ctx) {
     const body = JSON.stringify({ product: request.product, ...envelope });
     const response = await signedCaseRequest({ method: "POST", path: CASE_PATH, body, idempotencyOp: "cases_create" }, ctx);
     if (!isSuccess(response.status)) {
-        throw fromHttpResponse(response.status, response.body);
+        throw fromHttpResponse(response.status, response.body, response.headers);
     }
     const id = parseCreatedId(response.body);
     return { id, link: assembleLink(ctx.caseViewerBaseUrl, id, keyFragment) };
@@ -81,7 +81,7 @@ export async function open(link, ctx) {
         throw new IsaCaseExpiredError(id);
     }
     if (!isSuccess(response.status)) {
-        throw fromHttpResponse(response.status, response.body);
+        throw fromHttpResponse(response.status, response.body, response.headers);
     }
     const { product, envelope } = parseCaseDetail(response.body);
     const payload = await decryptCase(product, envelope, keyFragment);
@@ -101,7 +101,7 @@ export async function open(link, ctx) {
 export async function list(ctx) {
     const response = await signedCaseRequest({ method: "POST", path: CASE_LIST_PATH, body: "{}" }, ctx);
     if (!isSuccess(response.status)) {
-        throw fromHttpResponse(response.status, response.body);
+        throw fromHttpResponse(response.status, response.body, response.headers);
     }
     return parseCaseList(response.body);
 }
@@ -126,6 +126,6 @@ export async function email(request, ctx) {
     if (isSuccess(response.status)) {
         return { queued: true };
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 //# sourceMappingURL=cases.js.map

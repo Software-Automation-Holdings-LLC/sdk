@@ -35,7 +35,7 @@ export async function email(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return parseEmailResponse(response.body);
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 function parseEmailResponse(body) {
     try {

@@ -9,6 +9,8 @@ import {
   IsaApiError,
   IsaIdempotencyConflictError,
   IsaRateLimitError,
+  IsaUnauthorizedError,
+  IsaValidationError,
 } from "../../src/zyins";
 
 const CONFLICT_BODY = JSON.stringify({
@@ -83,5 +85,92 @@ describe("IsaRateLimitError", () => {
     });
     expect(err).toBeInstanceOf(IsaRateLimitError);
     expect(err.code).toBe("rate_limited");
+  });
+
+  it("preserves Retry-After seconds, X-Request-Id, doc_url and the raw code on a 429 ProblemDetails", () => {
+    const err = fromHttpResponse(
+      429,
+      JSON.stringify({
+        type: "https://docs.isaapi.com/errors/rate_limited",
+        title: "Too Many Requests",
+        status: 429,
+        code: "rate_limited",
+        detail: "daily quota used",
+        doc_url: "https://docs.isaapi.com/errors/rate_limited",
+      }),
+      { "retry-after": "17", "x-request-id": "req_429" },
+    );
+    expect(err).toBeInstanceOf(IsaRateLimitError);
+    const limited = err as IsaRateLimitError;
+    expect(limited.status).toBe(429);
+    expect(limited.code).toBe("rate_limited");
+    expect(limited.retryAfterSeconds).toBe(17);
+    expect(limited.requestId).toBe("req_429");
+    expect(limited.docUrl).toBe("https://docs.isaapi.com/errors/rate_limited");
+  });
+
+  it("reads Retry-After and X-Request-Id case-insensitively on a plain-text 429", () => {
+    const err = fromHttpResponse(429, "slow down", { "Retry-After": "3", "X-Request-Id": "req_txt" });
+    expect(err).toBeInstanceOf(IsaRateLimitError);
+    expect((err as IsaRateLimitError).retryAfterSeconds).toBe(3);
+    expect(err.requestId).toBe("req_txt");
+  });
+
+  it("converts an HTTP-date Retry-After into non-negative seconds and ignores garbage", () => {
+    const future = new Date(Date.now() + 60_000).toUTCString();
+    const dated = fromHttpResponse(429, "slow", { "retry-after": future }) as IsaRateLimitError;
+    expect(dated.retryAfterSeconds).toBeGreaterThan(50);
+    expect(dated.retryAfterSeconds).toBeLessThanOrEqual(60);
+    const past = fromHttpResponse(429, "slow", {
+      "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT",
+    }) as IsaRateLimitError;
+    expect(past.retryAfterSeconds).toBe(0);
+    const junk = fromHttpResponse(429, "slow", { "retry-after": "soon" }) as IsaRateLimitError;
+    expect(junk.retryAfterSeconds).toBeUndefined();
+  });
+});
+
+describe("wire metadata on non-429 errors", () => {
+  it("keeps the actual status and X-Request-Id on unauthorized and validation errors", () => {
+    const forbidden = fromHttpResponse(
+      403,
+      JSON.stringify({
+        type: "https://docs.isaapi.com/errors/unauthorized",
+        title: "Forbidden",
+        status: 403,
+        code: "unauthorized",
+        detail: "scope missing",
+        doc_url: "https://docs.isaapi.com/errors/unauthorized",
+      }),
+      { "x-request-id": "req_403" },
+    );
+    expect(forbidden).toBeInstanceOf(IsaUnauthorizedError);
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.requestId).toBe("req_403");
+    expect(forbidden.docUrl).toBe("https://docs.isaapi.com/errors/unauthorized");
+
+    const invalid = fromHttpResponse(
+      422,
+      JSON.stringify({
+        type: "https://docs.isaapi.com/errors/validation_error",
+        title: "Unprocessable",
+        status: 422,
+        code: "validation_error",
+        detail: "bad field",
+        param: "applicant.age",
+      }),
+      { "x-request-id": "req_422" },
+    );
+    expect(invalid).toBeInstanceOf(IsaValidationError);
+    expect(invalid.status).toBe(422);
+    expect(invalid.param).toBe("applicant.age");
+    expect(invalid.requestId).toBe("req_422");
+  });
+
+  it("attaches the request id to unknown-code and non-problem failures", () => {
+    const unknown = fromHttpResponse(502, "bad gateway", { "x-request-id": "req_502" });
+    expect(unknown.code).toBe("unknown");
+    expect(unknown.status).toBe(502);
+    expect(unknown.requestId).toBe("req_502");
   });
 });

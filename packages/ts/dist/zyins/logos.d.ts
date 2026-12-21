@@ -38,6 +38,8 @@ export type LogosFetch = (url: string) => Promise<LogosResponse>;
 /** Minimal response shape the logos module needs from a fetcher. */
 export interface LogosResponse {
     status: number;
+    /** Response headers (lower-cased names); lets errors carry request id / Retry-After. */
+    headers?: Readonly<Record<string, string>>;
     /** Read the body as a text string. Used for data-URI responses. */
     text(): Promise<string>;
     /** Read the body as a Blob. Used for raw-bytes responses. */

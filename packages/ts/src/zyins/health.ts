@@ -68,7 +68,7 @@ export async function getReadiness(ctx: HealthContext): Promise<ReadinessResult>
   if (response.status >= 200 && response.status < 300) {
     return parseReadiness(response.body);
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 function parseReadiness(body: string): ReadinessResult {

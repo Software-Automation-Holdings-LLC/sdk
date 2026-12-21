@@ -106,7 +106,10 @@ export declare class IsaUnauthorizedError extends IsaApiError {
     constructor(opts: {
         message: string;
         code?: string;
+        /** Actual HTTP status; defaults to 401 when the response status is unknown. */
+        status?: number;
         requestId?: string;
+        docUrl?: string;
         raw?: unknown;
     });
 }
@@ -118,8 +121,11 @@ export declare class IsaValidationError extends IsaApiError {
     constructor(opts: {
         message: string;
         code?: string;
+        /** Actual HTTP status; defaults to 400 when the response status is unknown. */
+        status?: number;
         param?: string;
         requestId?: string;
+        docUrl?: string;
         raw?: unknown;
     });
 }
@@ -175,6 +181,7 @@ export declare class IsaRateLimitError extends IsaApiError {
         code?: string;
         retryAfterSeconds?: number;
         requestId?: string;
+        docUrl?: string;
         raw?: unknown;
     });
 }

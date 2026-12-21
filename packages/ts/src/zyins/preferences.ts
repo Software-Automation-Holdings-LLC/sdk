@@ -66,7 +66,7 @@ export async function lookup(ctx: PreferencesContext): Promise<PreferencesLookup
   if (response.status >= 200 && response.status < 300) {
     return { prefs: parsePrefsBody(response.body) };
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /** Upsert the caller's preferences document. */
@@ -104,7 +104,7 @@ export async function set(
   if (response.status >= 200 && response.status < 300) {
     return { prefs: parsePrefsBody(response.body, request.prefs) };
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /**

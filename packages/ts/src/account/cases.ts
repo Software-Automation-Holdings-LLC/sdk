@@ -125,7 +125,7 @@ export async function create(
     ctx,
   );
   if (!isSuccess(response.status)) {
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
   }
   const id = parseCreatedId(response.body);
   return { id, link: assembleLink(ctx.caseViewerBaseUrl, id, keyFragment) };
@@ -149,7 +149,7 @@ export async function open(link: string, ctx: CasesContext): Promise<CaseOpenRes
     throw new IsaCaseExpiredError(id);
   }
   if (!isSuccess(response.status)) {
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
   }
   const { product, envelope } = parseCaseDetail(response.body);
   const payload = await decryptCase(product, envelope, keyFragment);
@@ -173,7 +173,7 @@ export async function list(ctx: CasesContext): Promise<CaseSummary[]> {
     ctx,
   );
   if (!isSuccess(response.status)) {
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
   }
   return parseCaseList(response.body);
 }
@@ -205,5 +205,5 @@ export async function email(
   if (isSuccess(response.status)) {
     return { queued: true };
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }

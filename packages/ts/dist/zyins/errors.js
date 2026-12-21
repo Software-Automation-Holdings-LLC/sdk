@@ -18,74 +18,139 @@
  */
 import { isProblemDetails } from "../core/index.js";
 import { IsaApiError, IsaIdempotencyConflictError, IsaLicenseError, IsaRateLimitError, IsaUnauthorizedError, IsaValidationError, } from "./apiError.js";
+/** Response header carrying the server-assigned request correlation id. */
+const REQUEST_ID_HEADER = "x-request-id";
+/** Response header carrying the server's back-off hint. */
+const RETRY_AFTER_HEADER = "retry-after";
 /**
- * Parse a raw HTTP response (status + body) into a typed `IsaApiError`.
+ * Parse a raw HTTP response (status + body + headers) into a typed
+ * `IsaApiError`.
  *
  * Resolution order:
- * 1. status 429 → `IsaRateLimitError`.
- * 2. Body is a ProblemDetails JSON → map by `code`.
+ * 1. Body is a ProblemDetails JSON → map by `code` (the raw code is kept even
+ *    for 429 and for codes the SDK does not know yet).
+ * 2. status 429 without a ProblemDetails body → `IsaRateLimitError`.
  * 3. Body is a legacy ERR_* string → `IsaLicenseError`.
  * 4. Fallback → `IsaApiError` with code `unknown`.
+ *
+ * Every error carries the actual HTTP status, the `X-Request-Id` header (or
+ * the body's `request_id`), the problem `doc_url`, and — for rate limits —
+ * `Retry-After` in seconds. Header names are matched case-insensitively.
  *
  * The caller always gets a typed value; `null` or `undefined` is never
  * returned even for malformed responses. This is the absorption boundary.
  */
-export function fromHttpResponse(status, body) {
+export function fromHttpResponse(status, body, headers = {}) {
     const trimmed = body.trim();
-    if (status === 429) {
-        return new IsaRateLimitError({ message: trimmed || "rate limited" });
-    }
     const asProblem = tryParseProblemDetails(trimmed);
+    const meta = wireMeta(status, headers, asProblem);
     if (asProblem)
-        return fromProblemDetails(asProblem);
-    const asLegacy = tryParseLegacyErr(status, trimmed);
+        return fromProblemDetails(asProblem, meta);
+    if (status === 429) {
+        return new IsaRateLimitError({
+            message: trimmed || "rate limited",
+            ...withRequestId(meta),
+            ...(meta.retryAfterSeconds !== undefined && { retryAfterSeconds: meta.retryAfterSeconds }),
+        });
+    }
+    const asLegacy = tryParseLegacyErr(status, trimmed, meta);
     if (asLegacy)
         return asLegacy;
-    return new IsaApiError({ message: trimmed || `HTTP ${status}`, code: "unknown", status });
+    return new IsaApiError({
+        message: trimmed || `HTTP ${status}`,
+        code: "unknown",
+        status,
+        ...withRequestId(meta),
+    });
 }
-/** Map a parsed ProblemDetails into the right `IsaApiError` subclass. */
-export function fromProblemDetails(problem) {
+/**
+ * Map a parsed ProblemDetails into the right `IsaApiError` subclass. When
+ * called directly (no originating response), the problem's own `status` is
+ * used and no header metadata is attached.
+ */
+export function fromProblemDetails(problem, meta = wireMeta(problem.status, {}, problem)) {
     const message = problem.detail ?? problem.title;
+    const common = {
+        message,
+        raw: problem,
+        ...withRequestId(meta),
+        ...(problem.doc_url !== undefined && { docUrl: problem.doc_url }),
+    };
     if (problem.code === "idempotency_conflict") {
         const raw = problem;
-        const ctorOpts = {
-            message,
+        return new IsaIdempotencyConflictError({
+            ...common,
             key: typeof raw.key === "string" ? raw.key : "",
             firstSeenAt: typeof raw.first_seen_at === "string" ? raw.first_seen_at : "",
-            raw: problem,
-        };
-        if (typeof raw.request_id === "string")
-            ctorOpts.requestId = raw.request_id;
-        if (problem.doc_url !== undefined)
-            ctorOpts.docUrl = problem.doc_url;
-        return new IsaIdempotencyConflictError(ctorOpts);
+        });
     }
     if (problem.code === "license_locked") {
-        return new IsaLicenseError("locked", message, { status: problem.status, raw: problem });
+        return new IsaLicenseError("locked", message, {
+            status: meta.status,
+            raw: problem,
+            ...withRequestId(meta),
+        });
     }
     if (problem.code === "unauthorized") {
-        return new IsaUnauthorizedError({ message, code: problem.code, raw: problem });
+        return new IsaUnauthorizedError({ ...common, code: problem.code, status: meta.status });
     }
     if (problem.code === "validation_error") {
-        const opts = { message, raw: problem };
-        if (problem.param !== undefined)
-            opts.param = problem.param;
-        return new IsaValidationError(opts);
+        return new IsaValidationError({
+            ...common,
+            status: meta.status,
+            ...(problem.param !== undefined && { param: problem.param }),
+        });
     }
-    if (problem.code === "rate_limit_exceeded" || problem.code === "rate_limited") {
-        return new IsaRateLimitError({ message, code: problem.code, raw: problem });
+    if (problem.code === "rate_limit_exceeded" || problem.code === "rate_limited" || meta.status === 429) {
+        return new IsaRateLimitError({
+            ...common,
+            code: problem.code,
+            ...(meta.retryAfterSeconds !== undefined && { retryAfterSeconds: meta.retryAfterSeconds }),
+        });
     }
-    const opts = {
-        message,
+    return new IsaApiError({
+        ...common,
         code: problem.code,
-        status: problem.status,
-        raw: problem,
+        status: meta.status,
+        ...(problem.param !== undefined && { param: problem.param }),
+    });
+}
+function withRequestId(meta) {
+    return meta.requestId !== undefined ? { requestId: meta.requestId } : {};
+}
+/** Case-insensitive header lookup. */
+function headerValue(headers, name) {
+    for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === name)
+            return headers[key];
+    }
+    return undefined;
+}
+/**
+ * Parse `Retry-After`: delta-seconds or an HTTP-date. Returns seconds >= 0,
+ * or `undefined` when absent or unparseable.
+ */
+function parseRetryAfter(value, nowMs) {
+    if (value === undefined)
+        return undefined;
+    const trimmed = value.trim();
+    if (/^\d+(\.\d+)?$/.test(trimmed))
+        return Number(trimmed);
+    const dateMs = Date.parse(trimmed);
+    if (Number.isNaN(dateMs))
+        return undefined;
+    return Math.max(0, (dateMs - nowMs) / 1000);
+}
+function wireMeta(status, headers, problem) {
+    const bodyRequestId = problem?.request_id;
+    const requestId = headerValue(headers, REQUEST_ID_HEADER)
+        ?? (typeof bodyRequestId === "string" ? bodyRequestId : undefined);
+    const retryAfterSeconds = parseRetryAfter(headerValue(headers, RETRY_AFTER_HEADER), Date.now());
+    return {
+        status,
+        ...(requestId !== undefined && { requestId }),
+        ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
     };
-    if (problem.param !== undefined)
-        opts.param = problem.param;
-    if (problem.doc_url !== undefined)
-        opts.docUrl = problem.doc_url;
-    return new IsaApiError(opts);
 }
 const INVALID_CREDENTIALS_CODE = "invalid_credentials";
 const LEGACY_ERR_MAP = {
@@ -113,12 +178,13 @@ function tryParseProblemDetails(body) {
  * collapse to `unknown` so consumers never have to mirror the exhaustive
  * token list themselves.
  */
-function tryParseLegacyErr(status, body) {
+function tryParseLegacyErr(status, body, meta) {
+    const opts = { status, ...withRequestId(meta) };
     const mapped = LEGACY_ERR_MAP[body];
     if (mapped)
-        return new IsaLicenseError(mapped, body, { status });
+        return new IsaLicenseError(mapped, body, opts);
     if (body.startsWith("ERR_"))
-        return new IsaLicenseError("unknown", body, { status });
+        return new IsaLicenseError("unknown", body, opts);
     return undefined;
 }
 //# sourceMappingURL=errors.js.map

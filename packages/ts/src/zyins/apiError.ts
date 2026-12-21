@@ -169,14 +169,18 @@ export class IsaUnauthorizedError extends IsaApiError {
   constructor(opts: {
     message: string;
     code?: string;
+    /** Actual HTTP status; defaults to 401 when the response status is unknown. */
+    status?: number;
     requestId?: string;
+    docUrl?: string;
     raw?: unknown;
   }) {
     super({
       message: opts.message,
       code: opts.code ?? "unauthorized",
-      status: 401,
+      status: opts.status ?? 401,
       ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+      ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
       ...(opts.raw !== undefined && { raw: opts.raw }),
     });
     this.name = "IsaUnauthorizedError";
@@ -191,16 +195,20 @@ export class IsaValidationError extends IsaApiError {
   constructor(opts: {
     message: string;
     code?: string;
+    /** Actual HTTP status; defaults to 400 when the response status is unknown. */
+    status?: number;
     param?: string;
     requestId?: string;
+    docUrl?: string;
     raw?: unknown;
   }) {
     super({
       message: opts.message,
       code: opts.code ?? "validation_error",
-      status: 400,
+      status: opts.status ?? 400,
       ...(opts.param !== undefined && { param: opts.param }),
       ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+      ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
       ...(opts.raw !== undefined && { raw: opts.raw }),
     });
     this.name = "IsaValidationError";
@@ -290,12 +298,20 @@ export class IsaRateLimitError extends IsaApiError {
   /** Seconds the caller should wait before retrying, when the server said so. */
   public readonly retryAfterSeconds: number | undefined;
 
-  constructor(opts: { message: string; code?: string; retryAfterSeconds?: number; requestId?: string; raw?: unknown }) {
+  constructor(opts: {
+    message: string;
+    code?: string;
+    retryAfterSeconds?: number;
+    requestId?: string;
+    docUrl?: string;
+    raw?: unknown;
+  }) {
     super({
       message: opts.message,
       code: opts.code ?? "rate_limit_exceeded",
       status: 429,
       ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+      ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
       ...(opts.raw !== undefined && { raw: opts.raw }),
     });
     this.name = "IsaRateLimitError";
