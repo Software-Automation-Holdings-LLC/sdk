@@ -15,7 +15,8 @@
  *  - Engine abstraction — `RemoteEngine` / `LocalEngine` / `InMemoryEngine`
  *    expose the same product API surface.
  *  - `Api-Version` header pin on every product call.
- *  - 409 idempotency_conflict auto-retry with a freshly-minted UUID v4 key.
+ *  - 409 idempotency_conflict surfaces to the caller with no re-key and no
+ *    duplicate request.
  *  - Backward-compat: existing `Isa.withKeycode(...)` keeps working.
  */
 
@@ -29,6 +30,7 @@ import {
   inMemoryEngineWith,
   Isa,
   IsaConfigError,
+  IsaIdempotencyConflictError,
   IsaTimeoutError,
   LicenseAuth,
   LocalEngine,
@@ -220,10 +222,6 @@ const V1_BODY = JSON.stringify({
   idempotency_key: "idem_v1_test",
 });
 
-const CONFLICT_BODY = JSON.stringify({
-  code: "idempotency_conflict",
-  message: "idempotency key collision",
-});
 const CASE_VIEWER_BASE_URL = "https://viewer.test";
 const CASE_ID = "9f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f";
 
@@ -515,10 +513,17 @@ describe("Plan.planInfo typed array surface", () => {
   });
 });
 
-describe("409 idempotency_conflict self-heal", () => {
-  it("retries once with a fresh idempotency key when the server replies 409 idempotency_conflict", async () => {
+describe("409 idempotency_conflict surfacing", () => {
+  it("surfaces 409 idempotency_conflict as a typed error without re-keying or re-sending", async () => {
+    const conflictProblem = JSON.stringify({
+      type: "https://docs.isa.example/errors/idempotency_conflict",
+      title: "Idempotency conflict",
+      status: 409,
+      code: "idempotency_conflict",
+      detail: "idempotency key collision",
+    });
     const responses = [
-      { status: 409, body: CONFLICT_BODY },
+      { status: 409, body: conflictProblem },
       { status: 200, body: V2_BODY },
     ];
     const calls: CapturedCall[] = [];
@@ -538,21 +543,19 @@ describe("409 idempotency_conflict self-heal", () => {
       engine: inMemoryEngineWith(transport),
     });
 
-    const envelope = await isa.zyins.prequalifyV2({
-      applicant: TEST_APPLICANT,
-      coverage: TEST_COVERAGE,
-      products: TEST_PRODUCTS,
-    });
+    await expect(
+      isa.zyins.prequalifyV2({
+        applicant: TEST_APPLICANT,
+        coverage: TEST_COVERAGE,
+        products: TEST_PRODUCTS,
+      }),
+    ).rejects.toBeInstanceOf(IsaIdempotencyConflictError);
 
-    expect(calls).toHaveLength(2);
-    const firstKey = calls[0]!.request.headers["Idempotency-Key"];
-    const secondKey = calls[1]!.request.headers["Idempotency-Key"];
-    expect(firstKey).toBeDefined();
-    expect(secondKey).toBeDefined();
-    expect(secondKey).not.toBe(firstKey);
-    expect(envelope.retryAttempts).toBe(1);
-    // Body identical across attempts — only the key rotates.
-    expect(calls[1]!.request.body).toBe(calls[0]!.request.body);
+    // Exactly one request: the conflict is not masked by a second send under
+    // a rotated key. The queued 200 stays unconsumed.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.request.headers["Idempotency-Key"]).toBeTruthy();
+    expect(responses).toHaveLength(1);
   });
 });
 

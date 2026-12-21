@@ -38,7 +38,6 @@ import { DEFAULT_TIMEOUT_MS, resolveApiVersions, resolveIsaOptions, } from "./is
 import { debugLoggerFromEnv, processEnv, stderrSink, } from "./logger.js";
 import { ProductsFacade } from "./products.js";
 import { bearerSigner, sessionCredentialSigner } from "./requestSigner.js";
-import { SDK_RETRY_ATTEMPTS_HEADER } from "./retryAttempts.js";
 import { sessionSigner } from "./sessionSigner.js";
 import { defaultTransport } from "./transport.js";
 /**
@@ -111,10 +110,9 @@ export class Isa {
         }
         const baseTransport = wrapTransportTimeout(opts.transport ?? defaultTransport(), opts.timeout ?? DEFAULT_TIMEOUT_MS);
         const versionPinned = wrapTransportPinApiVersion(baseTransport, this.apiVersion);
-        const conflictRetried = wrapTransportIdempotencyRetry(versionPinned);
         const wrappedTransport = this.clientVersion
-            ? this.wrapTransportForVersion(conflictRetried)
-            : conflictRetried;
+            ? this.wrapTransportForVersion(versionPinned)
+            : versionPinned;
         const nsOpts = {
             identity: opts.identity,
             apiVersion: this.apiVersion,
@@ -1187,7 +1185,6 @@ async function dispatchAuthSupplier(auth, factoryOptions) {
  * override it because the wrapper writes after the inner build.
  */
 const API_VERSION_HEADER = "Api-Version";
-const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 function wrapTransportPinApiVersion(inner, apiVersions) {
     return async (request) => {
         const headers = withoutHeader(request.headers, API_VERSION_HEADER);
@@ -1253,102 +1250,12 @@ function composeAbortSignals(callerSignal, timeoutSignal) {
         },
     };
 }
-/** Maximum number of `409 idempotency_conflict` retries per call. */
-const IDEMPOTENCY_CONFLICT_MAX_RETRIES = 1;
-/**
- * Self-heal a single `409 idempotency_conflict` by re-issuing the request
- * with a freshly-minted UUID v4 idempotency key. Mirrors the bpp2.0 shim
- * absorbed into the SDK by this PR. The conflict typically arises when
- * the deterministic key derivation collides inside the server's 24h
- * replay window — the body is unchanged byte-for-byte, only the
- * `Idempotency-Key` header rotates, so the license HMAC remains valid.
- */
-function wrapTransportIdempotencyRetry(inner) {
-    return async (request) => {
-        const response = await inner(request);
-        if (response.status !== 409)
-            return withRetryAttempts(response, 0);
-        if (!isIdempotencyConflictBody(response.body))
-            return withRetryAttempts(response, 0);
-        let lastResponse = response;
-        let attempts = 0;
-        for (let attempt = 0; attempt < IDEMPOTENCY_CONFLICT_MAX_RETRIES; attempt++) {
-            const swapped = swapIdempotencyKey(request.headers);
-            attempts += 1;
-            lastResponse = await inner({ ...request, headers: swapped });
-            if (lastResponse.status !== 409 || !isIdempotencyConflictBody(lastResponse.body)) {
-                break;
-            }
-        }
-        return withRetryAttempts(lastResponse, attempts);
-    };
-}
-function withRetryAttempts(response, attempts) {
-    return {
-        ...response,
-        headers: { ...response.headers, [SDK_RETRY_ATTEMPTS_HEADER]: String(attempts) },
-    };
-}
-function isIdempotencyConflictBody(body) {
-    if (!body)
-        return false;
-    let parsed;
-    try {
-        parsed = JSON.parse(body);
-    }
-    catch {
-        return false;
-    }
-    if (typeof parsed !== "object" || parsed === null)
-        return false;
-    const root = parsed;
-    if (root.code === "idempotency_conflict")
-        return true;
-    if (typeof root.error === "object" && root.error !== null) {
-        const errCode = root.error.code;
-        if (errCode === "idempotency_conflict")
-            return true;
-    }
-    return false;
-}
-function swapIdempotencyKey(headers) {
-    const out = withoutHeader(headers, IDEMPOTENCY_KEY_HEADER);
-    out[IDEMPOTENCY_KEY_HEADER] = mintFreshIdempotencyKey();
-    return out;
-}
 function withoutHeader(headers, headerName) {
     const out = {};
     const lowerName = headerName.toLowerCase();
     for (const [key, value] of Object.entries(headers)) {
         if (key.toLowerCase() !== lowerName)
             out[key] = value;
-    }
-    return out;
-}
-function mintFreshIdempotencyKey() {
-    const g = globalThis;
-    if (g.crypto && typeof g.crypto.randomUUID === "function") {
-        return g.crypto.randomUUID();
-    }
-    // Last-resort fallback. Uniqueness is sufficient because the server
-    // only requires that the new key differ from the colliding one.
-    const hex = "0123456789abcdef";
-    let out = "";
-    for (let i = 0; i < 36; i++) {
-        if (i === 8 || i === 13 || i === 18 || i === 23) {
-            out += "-";
-            continue;
-        }
-        if (i === 14) {
-            out += "4";
-            continue;
-        }
-        const r = Math.floor(Math.random() * 16);
-        if (i === 19) {
-            out += hex[(r & 0x3) | 0x8];
-            continue;
-        }
-        out += hex[r];
     }
     return out;
 }
