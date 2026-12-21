@@ -81,7 +81,7 @@ export async function prequalifyV2(
   if (response.status >= 200 && response.status < 300) {
     return parseEnvelope(response.body, idempotencyKey, retryAttemptsFromHeaders(response.headers));
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 function serializeWireBody(request: PrequalifyV2Request): string {

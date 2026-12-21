@@ -58,7 +58,7 @@ export async function getDatasets(
     body: "",
   });
   if (response.status < 200 || response.status >= 300) {
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
   }
   const bundle = normalize(response.body);
   return options?.include ? pick(bundle, options.include) : bundle;

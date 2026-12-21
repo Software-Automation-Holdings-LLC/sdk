@@ -126,8 +126,9 @@ export class IsaUnauthorizedError extends IsaApiError {
         super({
             message: opts.message,
             code: opts.code ?? "unauthorized",
-            status: 401,
+            status: opts.status ?? 401,
             ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+            ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
             ...(opts.raw !== undefined && { raw: opts.raw }),
         });
         this.name = "IsaUnauthorizedError";
@@ -142,9 +143,10 @@ export class IsaValidationError extends IsaApiError {
         super({
             message: opts.message,
             code: opts.code ?? "validation_error",
-            status: 400,
+            status: opts.status ?? 400,
             ...(opts.param !== undefined && { param: opts.param }),
             ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+            ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
             ...(opts.raw !== undefined && { raw: opts.raw }),
         });
         this.name = "IsaValidationError";
@@ -209,6 +211,7 @@ export class IsaRateLimitError extends IsaApiError {
             code: opts.code ?? "rate_limit_exceeded",
             status: 429,
             ...(opts.requestId !== undefined && { requestId: opts.requestId }),
+            ...(opts.docUrl !== undefined && { docUrl: opts.docUrl }),
             ...(opts.raw !== undefined && { raw: opts.raw }),
         });
         this.name = "IsaRateLimitError";

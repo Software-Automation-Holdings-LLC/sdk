@@ -48,6 +48,8 @@ export type LogosFetch = (url: string) => Promise<LogosResponse>;
 /** Minimal response shape the logos module needs from a fetcher. */
 export interface LogosResponse {
   status: number;
+  /** Response headers (lower-cased names); lets errors carry request id / Retry-After. */
+  headers?: Readonly<Record<string, string>>;
   /** Read the body as a text string. Used for data-URI responses. */
   text(): Promise<string>;
   /** Read the body as a Blob. Used for raw-bytes responses. */
@@ -91,7 +93,7 @@ export async function get(
   const response = await callLogos(url, ctx.fetchImpl);
   if (response.status < 200 || response.status >= 300) {
     const body = await safeReadText(response);
-    throw fromHttpResponse(response.status, body);
+    throw fromHttpResponse(response.status, body, response.headers);
   }
   if (opts?.dataUri === true) {
     const text = await response.text();
@@ -141,11 +143,18 @@ function buildLogosUrl(baseUrl: string, carrier: string, dataUri: boolean): stri
 function callLogos(url: string, fetchImpl?: LogosFetch): Promise<LogosResponse> {
   if (fetchImpl) return fetchImpl(url);
   const f = resolveFetch(undefined, "ZyInsLogosTransport");
-  return f(url).then((r) => ({
-    status: r.status,
-    text: () => r.text(),
-    blob: () => r.blob(),
-  }));
+  return f(url).then((r) => {
+    const headers: Record<string, string> = {};
+    r.headers.forEach((value, name) => {
+      headers[name.toLowerCase()] = value;
+    });
+    return {
+      status: r.status,
+      headers,
+      text: () => r.text(),
+      blob: () => r.blob(),
+    };
+  });
 }
 
 /**

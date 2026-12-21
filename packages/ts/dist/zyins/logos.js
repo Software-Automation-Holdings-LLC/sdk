@@ -30,7 +30,7 @@ export async function get(carrier, opts, ctx) {
     const response = await callLogos(url, ctx.fetchImpl);
     if (response.status < 200 || response.status >= 300) {
         const body = await safeReadText(response);
-        throw fromHttpResponse(response.status, body);
+        throw fromHttpResponse(response.status, body, response.headers);
     }
     if (opts?.dataUri === true) {
         const text = await response.text();
@@ -76,11 +76,18 @@ function callLogos(url, fetchImpl) {
     if (fetchImpl)
         return fetchImpl(url);
     const f = resolveFetch(undefined, "ZyInsLogosTransport");
-    return f(url).then((r) => ({
-        status: r.status,
-        text: () => r.text(),
-        blob: () => r.blob(),
-    }));
+    return f(url).then((r) => {
+        const headers = {};
+        r.headers.forEach((value, name) => {
+            headers[name.toLowerCase()] = value;
+        });
+        return {
+            status: r.status,
+            headers,
+            text: () => r.text(),
+            blob: () => r.blob(),
+        };
+    });
 }
 /**
  * Read a response body as text without throwing. Used to enrich the error

@@ -43,7 +43,7 @@ export async function activate(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return parseActivate(response.body);
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 /**
  * Run the public phone-home check. The server does not require
@@ -65,7 +65,7 @@ export async function check(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return parseCheck(response.body);
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 /**
  * Run the public deactivation. Marks the activation inactive and
@@ -86,7 +86,7 @@ export async function deactivate(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return parseDeactivate(response.body);
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 function validateActivateRequest(request) {
     if (!request.email?.trim()) {

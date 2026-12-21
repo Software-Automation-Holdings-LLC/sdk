@@ -95,7 +95,7 @@ export async function getDatasetsV3(options, ctx) {
         };
     }
     if (response.status < 200 || response.status >= 300) {
-        throw fromHttpResponse(response.status, response.body);
+        throw fromHttpResponse(response.status, response.body, response.headers);
     }
     return parseEnvelope(response.body, readEtag(response.headers));
 }

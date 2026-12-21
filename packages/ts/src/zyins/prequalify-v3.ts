@@ -100,7 +100,7 @@ export async function prequalifyV3(
       retryAttemptsFromHeaders(response.headers),
     );
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 // ---------------------------------------------------------------------------

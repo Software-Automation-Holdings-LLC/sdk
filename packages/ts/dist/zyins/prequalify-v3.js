@@ -41,7 +41,7 @@ export async function prequalifyV3(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return parsePrequalifyEnvelope(response.body, idempotencyKey, retryAttemptsFromHeaders(response.headers));
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 // ---------------------------------------------------------------------------
 // Wire body serialization — v3 prequalify envelope shape.

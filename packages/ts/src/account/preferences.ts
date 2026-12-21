@@ -84,7 +84,7 @@ export async function lookup(
   if (response.status >= 200 && response.status < 300) {
     return { prefs: parsePrefsBody(response.body) };
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /** Upsert the preferences document for the supplied scope. */
@@ -129,7 +129,7 @@ export async function set(
   if (response.status >= 200 && response.status < 300) {
     return { ok: true };
   }
-  throw fromHttpResponse(response.status, response.body);
+  throw fromHttpResponse(response.status, response.body, response.headers);
 }
 
 /** Parse a `{prefs: {...}}` or enveloped response. Empty body → empty document. */

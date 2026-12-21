@@ -47,7 +47,7 @@ export class ZeroKnowledgeCaseStorage {
         const body = JSON.stringify({ product: record.product, ...envelope });
         const response = await signedCaseRequest({ method: "POST", path: CASE_PATH, body, idempotencyOp: "cases_create" }, ctx);
         if (!isSuccess(response.status)) {
-            throw fromHttpResponse(response.status, response.body);
+            throw fromHttpResponse(response.status, response.body, response.headers);
         }
         const id = parseCreatedId(response.body);
         return { id, recallToken: keyFragment };
@@ -66,7 +66,7 @@ export class ZeroKnowledgeCaseStorage {
         if (response.status === HTTP_NOT_FOUND)
             return null;
         if (!isSuccess(response.status)) {
-            throw fromHttpResponse(response.status, response.body);
+            throw fromHttpResponse(response.status, response.body, response.headers);
         }
         const { product, envelope } = parseCaseDetail(response.body);
         const payload = await decryptCase(product, envelope, recallToken);

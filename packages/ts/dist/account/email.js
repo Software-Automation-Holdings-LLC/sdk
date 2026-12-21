@@ -65,7 +65,7 @@ export async function enqueue(request, ctx) {
     if (response.status >= 200 && response.status < 300) {
         return { status: "queued" };
     }
-    throw fromHttpResponse(response.status, response.body);
+    throw fromHttpResponse(response.status, response.body, response.headers);
 }
 function normalizeRecipients(to) {
     if (Array.isArray(to)) {
