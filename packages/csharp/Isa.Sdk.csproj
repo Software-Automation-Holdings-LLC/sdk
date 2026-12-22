@@ -12,7 +12,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>Isa.Sdk</RootNamespace>
     <!-- Version is rewritten at publish time by sdk-pin-csharp-deps.py. -->
-    <Version>1.1.1-next.453.bac6567</Version>
+    <Version>1.1.1-next.455.2d9f5e7</Version>
     <PackageId>Sah.Sdk</PackageId>
     <Authors>Software Automation Holdings, LLC</Authors>
     <Company>Software Automation Holdings, LLC</Company>
@@ -55,7 +55,7 @@
     <PackageReference Include="Google.Protobuf" Version="3.37.0" />
     <!-- google.api.* messages referenced by buf-generated wire types
          are runtime types from Google.Api.CommonProtos. -->
-    <PackageReference Include="Google.Api.CommonProtos" Version="2.16.0" />
+    <PackageReference Include="Google.Api.CommonProtos" Version="2.17.0" />
   </ItemGroup>
   <!-- System.Text.Json is in-box on net6.0+. On netstandard2.0 we must
        pull it in explicitly, which also brings Nodes + Serialization. -->
