@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Isa\Sdk\Tests\Proxy\Exception;
 
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
-use Isa\Sdk\Proxy\Exception\AlgosureException;
 use Isa\Sdk\Proxy\Exception\IntegrationNotFoundException;
 use Isa\Sdk\Proxy\Exception\IsaException;
 use Isa\Sdk\Proxy\Exception\ProxyAuthException;
 use Isa\Sdk\Proxy\Exception\ProxyException;
 use Isa\Sdk\Proxy\Exception\ProxyRateLimitException;
 use Isa\Sdk\Proxy\Exception\ProxyValidationException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(IsaException::class)]
 #[CoversClass(ProxyException::class)]
@@ -20,7 +19,6 @@ use Isa\Sdk\Proxy\Exception\ProxyValidationException;
 #[CoversClass(ProxyRateLimitException::class)]
 #[CoversClass(ProxyValidationException::class)]
 #[CoversClass(IntegrationNotFoundException::class)]
-#[CoversClass(AlgosureException::class)]
 final class ExceptionTest extends TestCase
 {
     public function testIsaExceptionExposesEveryField(): void
@@ -103,7 +101,6 @@ final class ExceptionTest extends TestCase
     {
         $this->assertInstanceOf(ProxyException::class, new ProxyAuthException('x', 'forbidden'));
         $this->assertInstanceOf(IsaException::class, new ProxyException('x', 'y'));
-        $this->assertInstanceOf(IsaException::class, new AlgosureException('x'));
         $this->assertInstanceOf(ProxyException::class, new IntegrationNotFoundException('x', 'integration_not_found'));
     }
 }

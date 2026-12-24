@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Isa\Sdk\Tests\Proxy;
 
 use InvalidArgumentException;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
 use Isa\Sdk\Proxy\Auth;
 use Isa\Sdk\Proxy\ProxyClient;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ProxyClient::class)]
 #[CoversClass(Auth::class)]
@@ -21,7 +21,6 @@ final class ProxyClientTest extends TestCase
         $this->assertFalse($client->auth->isLive());
         $this->assertTrue($client->auth->isRecognizedPrefix());
         $this->assertNotNull($client->call);
-        $this->assertNotNull($client->algosure);
     }
 
     public function testEmptyTokenRejected(): void

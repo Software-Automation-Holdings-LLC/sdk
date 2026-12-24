@@ -7,7 +7,7 @@ namespace Isa\Sdk\Tests\Proxy\Support;
 use Isa\Sdk\Proxy\Clock;
 
 /**
- * Deterministic clock for Algosure signature tests.
+ * Deterministic clock for request-signing tests.
  */
 final class FixedClock implements Clock
 {

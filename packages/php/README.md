@@ -2,7 +2,7 @@
 
 Unified PHP SDK for the [Best Plan Pro API](https://docs.isaapi.com) — powered by the ZyINS engine. One Composer package, three product
 namespaces: `zyins` (underwriting), `rapidsign` (envelope and document
-workflows), `proxy` (`/v1/call` Algosure-HMAC bridge).
+workflows), `proxy` (`/v1/call` bridge).
 
 The canonical surface across SDK languages is the unified JS package at
 `packages/ts/src/` ([entry](../ts/src/index.ts)). This PHP package mirrors
@@ -211,7 +211,6 @@ function callEverySurface(Isa $isa, $input, $req, $invokeInput, $integrationUuid
     // $isa->rapidsign->webhooks->verify(...);
 
     $isa->proxy->call->invoke($integrationUuid, $invokeInput);
-    // $isa->proxy->algosure->buildHeaders(...);
 }
 ```
 

@@ -6,7 +6,7 @@ namespace Isa\Sdk\Proxy;
 
 /**
  * Injectable wall-clock facade. Tests substitute a fixed clock so the
- * Algosure signature derivation is deterministic; production uses
+ * request-signing timestamp is deterministic; production uses
  * {@see SystemClock}.
  */
 interface Clock

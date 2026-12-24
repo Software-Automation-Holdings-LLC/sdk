@@ -10,8 +10,7 @@ use InvalidArgumentException;
  * Bearer-token credential for the proxy API.
  *
  * The proxy's public boundary speaks one dialect: `Authorization:
- * Bearer isa_(live|test)_<secret>`. HMAC lives at the proxy↔downstream
- * hop (Algosure), not at the SDK↔proxy hop.
+ * Bearer isa_(live|test)_<secret>`.
  *
  * The class refuses an empty token at construction; an unrecognized
  * prefix is permitted (forward-compatibility for future modes like

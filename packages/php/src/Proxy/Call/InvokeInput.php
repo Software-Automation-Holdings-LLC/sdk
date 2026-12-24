@@ -8,8 +8,8 @@ namespace Isa\Sdk\Proxy\Call;
  * Inputs forwarded inside the `/v1/call` envelope.
  *
  * Mirrors the JS `ProxyCallParams.params` shape and the Go transport's
- * inner request struct. The proxy substitutes credentials, applies
- * Algosure signing toward the downstream, and forwards `$method`,
+ * inner request struct. The proxy substitutes credentials and forwards
+ * `$method`,
  * `$path`, `$headers`, and `$body` to the resolved integration host.
  */
 final readonly class InvokeInput

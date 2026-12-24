@@ -7,8 +7,6 @@ namespace Isa\Sdk\Proxy\Call;
 use DateTimeImmutable;
 use DateTimeZone;
 use GuzzleHttp\Psr7\Request;
-use Psr\Http\Client\ClientExceptionInterface;
-use Psr\Http\Client\ClientInterface;
 use Isa\Sdk\Proxy\Clock;
 use Isa\Sdk\Proxy\Exception\ProxyAuthException;
 use Isa\Sdk\Proxy\Exception\ProxyException;
@@ -18,6 +16,8 @@ use Isa\Sdk\Zyins\Auth as IdentityAuth;
 use Isa\Sdk\Zyins\Exception\IsaConfigException;
 use Isa\Sdk\Zyins\Exception\IsaIdempotencyConflictException;
 use Isa\Sdk\Zyins\SignRequest;
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\ClientInterface;
 
 /**
  * `proxy.call()` — structured invocation against `/v1/call`, signed with
@@ -27,9 +27,7 @@ use Isa\Sdk\Zyins\SignRequest;
  *
  *   { integration_id | integration_uuid, method, params }
  *
- * The SDK↔proxy hop is signed via {@see SignRequest::sign()}; the
- * proxy↔downstream hop remains Algosure HMAC and is handled server-side
- * (ADR-035, amended in PR #<this>).
+ * The SDK↔proxy hop is signed via {@see SignRequest::sign()}.
  */
 final class SessionCallService
 {

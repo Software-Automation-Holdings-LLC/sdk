@@ -490,22 +490,6 @@ class Isa
     public function withSession(?string $sessionId = null, ?string $sessionSecret = null, ?LoggerInterface $logger = null,) : self
     public function fromEnv(?LoggerInterface $logger = null) : self
 
-=== Proxy/Algosure/AlgosureInput.php ===
-namespace Isa\Sdk\Proxy\Algosure;
-class AlgosureInput
-    public function __construct(public string $host, public string $method, public string $path, public string $salt, public int|string $saltId, public string $sessionId, public mixed $body = null, public ?int $timestampMs = null,)
-
-=== Proxy/Algosure/AlgosureSigner.php ===
-namespace Isa\Sdk\Proxy\Algosure;
-class AlgosureSigner
-    public function __construct(private Clock $clock = new SystemClock(),)
-    public function computeHmac(AlgosureInput $input) : array
-    public function buildHeaders(AlgosureInput $input) : array
-    public function deriveSimpleKey(string $salt, int $timestampMs) : string
-    public function isSaltIdValid(int|string $saltId) : bool
-    public const TIME_BUCKET_MS
-    public const MIN_SIMPLE_KEY_LEN
-
 === Proxy/Auth.php ===
 namespace Isa\Sdk\Proxy;
 class Auth
@@ -552,11 +536,6 @@ interface Clock
 namespace Isa\Sdk\Proxy;
 class DecodedResponse
     public function __construct(/** @var array<string,mixed> */ public array $data, public ?string $requestId,)
-
-=== Proxy/Exception/AlgosureException.php ===
-namespace Isa\Sdk\Proxy\Exception;
-class AlgosureException extends IsaException
-    public function __construct(string $message, ?\Throwable $previous = null)
 
 === Proxy/Exception/IntegrationNotFoundException.php ===
 namespace Isa\Sdk\Proxy\Exception;

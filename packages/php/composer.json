@@ -12,7 +12,6 @@
     "sdk",
     "underwriting",
     "esignature",
-    "algosure",
     "hmac"
   ],
   "require": {

@@ -15,8 +15,7 @@ use Isa\Sdk\Proxy\Transport;
  * Mirrors `proxyCall` in `@isa-sdk/proxy/transport/call` and the Go
  * transport's `Call` package.
  *
- * The SDK↔proxy hop uses plain bearer auth. The proxy↔downstream hop
- * uses Algosure HMAC; that signing happens server-side, not here.
+ * The SDK↔proxy hop uses plain bearer auth.
  */
 final readonly class Service
 {
