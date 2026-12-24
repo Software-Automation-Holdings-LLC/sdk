@@ -8,9 +8,7 @@
 //
 // Auth headers come from SignRequest.Sign (the canonical session
 // signer); Idempotency-Key is auto-minted as a UUID v4 when the caller
-// omits one. The SDK↔proxy hop is HMAC-signed; the proxy↔downstream
-// hop remains Algosure HMAC and is handled server-side (ADR-035,
-// amended in PR #<this>).
+// omits one.
 
 using System;
 using System.Collections.Generic;
@@ -82,8 +80,16 @@ public sealed class ProxyNamespace
 
   /// <summary>Default constructor — non-session callers see <see cref="IsaConfigException"/> at <see cref="CallAsync"/>.</summary>
   public ProxyNamespace()
-      : this(sessionId: null, sessionSecret: null, proxyOrigin: ProxyDefaults.DefaultProxyOrigin, handler: null, clock: null, uuidFactory: null)
+    : this(
+      sessionId: null,
+      sessionSecret: null,
+      proxyOrigin: ProxyDefaults.DefaultProxyOrigin,
+      handler: null,
+      clock: null,
+      uuidFactory: null
+    )
   {
+    // All fields are initialised by the chained constructor.
   }
 
   /// <summary>
@@ -92,17 +98,22 @@ public sealed class ProxyNamespace
   /// deterministic outbound assertions.
   /// </summary>
   public ProxyNamespace(
-      string? sessionId,
-      string? sessionSecret,
-      string? proxyOrigin = null,
-      HttpMessageHandler? handler = null,
-      IClock? clock = null,
-      Func<string>? uuidFactory = null)
+    string? sessionId,
+    string? sessionSecret,
+    string? proxyOrigin = null,
+    HttpMessageHandler? handler = null,
+    IClock? clock = null,
+    Func<string>? uuidFactory = null
+  )
   {
     _sessionId = sessionId;
     _sessionSecret = sessionSecret;
-    _proxyOrigin = string.IsNullOrWhiteSpace(proxyOrigin) ? ProxyDefaults.DefaultProxyOrigin : proxyOrigin!;
-    _httpClient = handler is null ? SharedHttpClient : new HttpClient(handler, disposeHandler: false);
+    _proxyOrigin = string.IsNullOrWhiteSpace(proxyOrigin)
+      ? ProxyDefaults.DefaultProxyOrigin
+      : proxyOrigin!;
+    _httpClient = handler is null
+      ? SharedHttpClient
+      : new HttpClient(handler, disposeHandler: false);
     _clock = clock ?? SystemClock.Instance;
     _uuidFactory = uuidFactory;
   }
@@ -131,7 +142,8 @@ public sealed class ProxyNamespace
     if (string.IsNullOrEmpty(_sessionId) || string.IsNullOrEmpty(_sessionSecret))
     {
       throw new IsaConfigException(
-          "proxy.call requires a Session identity; exchange your bearer/license credentials via account.sessions.create first");
+        "proxy.call requires a Session identity; exchange your bearer/license credentials via account.sessions.create first"
+      );
     }
   }
 
@@ -142,23 +154,26 @@ public sealed class ProxyNamespace
     if (opts.IntegrationId.HasValue && !hasId)
     {
       throw new IsaValidationException(
-          code: "validation_error",
-          message: "proxy.call: IntegrationId must be a positive integer",
-          param: "integration_id");
+        code: "validation_error",
+        message: "proxy.call: IntegrationId must be a positive integer",
+        param: "integration_id"
+      );
     }
     if (hasUuid && hasId)
     {
       throw new IsaValidationException(
-          code: "validation_error",
-          message: "proxy.call: supply exactly one of IntegrationUuid or IntegrationId",
-          param: "integration_uuid");
+        code: "validation_error",
+        message: "proxy.call: supply exactly one of IntegrationUuid or IntegrationId",
+        param: "integration_uuid"
+      );
     }
     if (!hasUuid && !hasId)
     {
       throw new IsaValidationException(
-          code: "validation_error",
-          message: "proxy.call: supply exactly one of IntegrationUuid or IntegrationId",
-          param: "integration_uuid");
+        code: "validation_error",
+        message: "proxy.call: supply exactly one of IntegrationUuid or IntegrationId",
+        param: "integration_uuid"
+      );
     }
   }
 
@@ -181,12 +196,13 @@ public sealed class ProxyNamespace
   private Dictionary<string, string> BuildSignedHeaders(byte[] body, ProxyCallOptions opts)
   {
     var signed = SignRequest.Sign(
-        method: "POST",
-        path: ProxyCallPath,
-        body: body,
-        sessionId: _sessionId!,
-        sessionSecret: _sessionSecret!,
-        clock: _clock);
+      method: "POST",
+      path: ProxyCallPath,
+      body: body,
+      sessionId: _sessionId!,
+      sessionSecret: _sessionSecret!,
+      clock: _clock
+    );
     return new Dictionary<string, string>(StringComparer.Ordinal)
     {
       [SignedHeaders.AuthorizationHeader] = signed.Authorization,
@@ -194,16 +210,20 @@ public sealed class ProxyNamespace
       [SignedHeaders.IsaTimestampHeader] = signed.IsaTimestamp,
       [SignedHeaders.IsaSignatureHeader] = signed.IsaSignature,
       ["Idempotency-Key"] = opts.IdempotencyKey
-            ?? (_uuidFactory is null ? Guid.NewGuid().ToString() : _uuidFactory()),
+        ?? (_uuidFactory is null ? Guid.NewGuid().ToString() : _uuidFactory()),
     };
   }
 
   private async Task<string> SendAsync(
-      byte[] body,
-      Dictionary<string, string> headers,
-      CancellationToken ct)
+    byte[] body,
+    Dictionary<string, string> headers,
+    CancellationToken ct
+  )
   {
-    using var req = new HttpRequestMessage(HttpMethod.Post, _proxyOrigin.TrimEnd('/') + ProxyCallPath)
+    using var req = new HttpRequestMessage(
+      HttpMethod.Post,
+      _proxyOrigin.TrimEnd('/') + ProxyCallPath
+    )
     {
       Content = new ByteArrayContent(body),
     };
@@ -217,7 +237,7 @@ public sealed class ProxyNamespace
     ct.ThrowIfCancellationRequested();
     var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
 #else
-        var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+    var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 #endif
     if (resp.IsSuccessStatusCode)
     {
@@ -234,35 +254,45 @@ public sealed class ProxyNamespace
     if (status == HttpStatusCode.Unauthorized)
     {
       return new IsaAuthException(
-          code: string.IsNullOrEmpty(code) ? "unauthorized" : code!,
-          message: pickedDetail,
-          requestId: requestId,
-          httpStatus: 401);
+        code: string.IsNullOrEmpty(code) ? "unauthorized" : code!,
+        message: pickedDetail,
+        requestId: requestId,
+        httpStatus: 401
+      );
     }
     if (status == HttpStatusCode.BadRequest)
     {
       return new IsaValidationException(
-          code: string.IsNullOrEmpty(code) ? "validation_error" : code!,
-          message: pickedDetail,
-          requestId: requestId,
-          httpStatus: 400);
+        code: string.IsNullOrEmpty(code) ? "validation_error" : code!,
+        message: pickedDetail,
+        requestId: requestId,
+        httpStatus: 400
+      );
     }
     if (status == HttpStatusCode.Conflict && code == "idempotency_conflict")
     {
       return new IsaIdempotencyConflictException(
-          key: key ?? string.Empty,
-          message: pickedDetail,
-          firstSeenAt: firstSeenAt,
-          requestId: requestId);
+        key: key ?? string.Empty,
+        message: pickedDetail,
+        firstSeenAt: firstSeenAt,
+        requestId: requestId
+      );
     }
     return new IsaException(
-        code: pickedCode,
-        message: pickedDetail,
-        requestId: requestId,
-        httpStatus: (int)status);
+      code: pickedCode,
+      message: pickedDetail,
+      requestId: requestId,
+      httpStatus: (int)status
+    );
   }
 
-  private static (string? code, string? detail, string? requestId, string? key, DateTimeOffset? firstSeenAt) TryParseProblem(string body)
+  private static (
+    string? code,
+    string? detail,
+    string? requestId,
+    string? key,
+    DateTimeOffset? firstSeenAt
+  ) TryParseProblem(string body)
   {
     if (string.IsNullOrWhiteSpace(body))
     {
@@ -273,13 +303,16 @@ public sealed class ProxyNamespace
       using var doc = JsonDocument.Parse(body);
       var root = doc.RootElement;
       string? StringOr(string name) =>
-          root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+          ? v.GetString()
+          : null;
       return (
-          StringOr("code"),
-          StringOr("detail") ?? StringOr("message"),
-          StringOr("request_id"),
-          StringOr("key"),
-          DateTimeOffset.TryParse(StringOr("first_seen_at"), out var parsed) ? parsed : null);
+        StringOr("code"),
+        StringOr("detail") ?? StringOr("message"),
+        StringOr("request_id"),
+        StringOr("key"),
+        DateTimeOffset.TryParse(StringOr("first_seen_at"), out var parsed) ? parsed : null
+      );
     }
     catch (JsonException)
     {
