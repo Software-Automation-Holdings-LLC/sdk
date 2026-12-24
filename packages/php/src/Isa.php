@@ -80,10 +80,10 @@ final readonly class Isa
     public RapidSignClient|UnsupportedAuthProduct $rapidsign;
 
     /**
-     * Product namespace: ISA Platform `/v1/call` proxy (Algosure HMAC).
+     * Product namespace: ISA Platform `/v1/call` proxy.
      *
      * Access services via the public properties on {@see ProxyClient}
-     * (`call`, `algosure`). Bearer mode only; see class docblock.
+     * (`call`). Bearer mode only; see class docblock.
      */
     public ProxyClient|UnsupportedAuthProduct $proxy;
 

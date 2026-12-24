@@ -5,24 +5,22 @@ declare(strict_types=1);
 namespace Isa\Sdk\Proxy;
 
 use GuzzleHttp\Psr7\Request;
-use Psr\Http\Client\ClientExceptionInterface;
-use Psr\Http\Client\ClientInterface;
-use Psr\Http\Message\ResponseInterface;
 use Isa\Sdk\Proxy\Exception\IntegrationNotFoundException;
 use Isa\Sdk\Proxy\Exception\IsaException;
 use Isa\Sdk\Proxy\Exception\ProxyAuthException;
 use Isa\Sdk\Proxy\Exception\ProxyException;
 use Isa\Sdk\Proxy\Exception\ProxyRateLimitException;
 use Isa\Sdk\Proxy\Exception\ProxyValidationException;
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Thin protocol layer over a PSR-18 client for the proxy API.
  *
  * Owns header assembly (Authorization, Idempotency-Key, Version,
  * Content-Type) and response funneling (status → typed exception, body
- * → associative array). Algosure HMAC signing lives in
- * {@see Algosure\AlgosureSigner} — the SDK↔proxy hop uses plain bearer
- * auth; Algosure is for the proxy↔downstream hop.
+ * → associative array). The SDK↔proxy hop uses plain bearer auth.
  */
 final readonly class Transport
 {

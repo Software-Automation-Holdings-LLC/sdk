@@ -5,20 +5,18 @@ declare(strict_types=1);
 namespace Isa\Sdk\Proxy;
 
 use GuzzleHttp\Client as GuzzleClient;
-use Psr\Http\Client\ClientInterface;
-use Isa\Sdk\Proxy\Algosure\AlgosureSigner;
 use Isa\Sdk\Proxy\Call\Service as CallService;
 use Isa\Sdk\Proxy\Call\SessionCallService;
 use Isa\Sdk\Zyins\Auth as IdentityAuth;
+use Psr\Http\Client\ClientInterface;
 
 /**
  * ISA Platform proxy SDK entry point.
  *
  * The proxy brokers downstream integrations (per-scope, per-host bridges
  * to backend services), substitutes operator-stored credentials at the
- * proxy boundary, and signs the proxy↔downstream hop with Algosure
- * HMAC. The SDK↔proxy hop itself uses plain bearer auth — one token,
- * no signing on this hop.
+ * proxy boundary. The SDK↔proxy hop uses the caller's ISA session
+ * credential or a bearer token — one credential per request.
  *
  *     $client = new ProxyClient('isa_live_4fjK2nQ7mX1aB8sR9pZ3');
  *     $result = $client->call->invoke($integrationUuid, new InvokeInput(
@@ -38,7 +36,6 @@ use Isa\Sdk\Zyins\Auth as IdentityAuth;
 final readonly class ProxyClient
 {
     public CallService $call;
-    public AlgosureSigner $algosure;
     public Auth $auth;
     /**
      * Typed identity threaded from the parent Isa instance. Carries the
@@ -72,7 +69,6 @@ final readonly class ProxyClient
             userAgent: $userAgent ?? self::defaultUserAgent(),
         );
         $this->call = new CallService($this->transport);
-        $this->algosure = new AlgosureSigner(clock: $clock ?? new SystemClock());
         $this->callSession = new SessionCallService(
             http: $httpClient ?? new GuzzleClient(['http_errors' => false]),
             baseUrl: rtrim($baseUrl, '/'),

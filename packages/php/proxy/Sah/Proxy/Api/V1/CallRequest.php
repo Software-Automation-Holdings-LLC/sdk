@@ -10,10 +10,9 @@ use Google\Protobuf\Internal\GPBUtil;
 use Google\Protobuf\RepeatedField;
 
 /**
- * CallRequest is the structured envelope for a proxy call. Mirrors the
- * Algosure HMAC envelope: callers sign over method + path + body hash +
- * timestamp + sessionId; the proxy verifies the signature, resolves
- * `scope_host` to a scope, and forwards the call.
+ * CallRequest is the structured envelope for a proxy call. Callers
+ * authenticate with an ISA session credential; the proxy verifies it,
+ * resolves the scope, and forwards the call.
  *
  * Generated from protobuf message <code>api.proxy.v1.CallRequest</code>
  */
@@ -27,19 +26,11 @@ class CallRequest extends \Google\Protobuf\Internal\Message
     protected $target = null;
     /**
      * Body is the raw request body forwarded to the upstream. Opaque to
-     * the proxy beyond hashing it for signature verification.
+     * the proxy.
      *
      * Generated from protobuf field <code>bytes body = 2 [json_name = "body"];</code>
      */
     protected $body = '';
-    /**
-     * Auth carries the inbound Algosure HMAC envelope. Required on every
-     * /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-     * ProblemDetails-shaped JSON body on the HTTP edge.
-     *
-     * Generated from protobuf field <code>.api.proxy.v1.AlgosureAuth auth = 3 [json_name = "auth"];</code>
-     */
-    protected $auth = null;
     /**
      * Integration identifies the configured integration when callers use
      * integration id/uuid routing (parity with JSON /v1/call). Omit when
@@ -60,11 +51,7 @@ class CallRequest extends \Google\Protobuf\Internal\Message
      *           Target identifies the upstream endpoint to call.
      *     @type string $body
      *           Body is the raw request body forwarded to the upstream. Opaque to
-     *           the proxy beyond hashing it for signature verification.
-     *     @type \Sah\Proxy\Api\V1\AlgosureAuth $auth
-     *           Auth carries the inbound Algosure HMAC envelope. Required on every
-     *           /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-     *           ProblemDetails-shaped JSON body on the HTTP edge.
+     *           the proxy.
      *     @type \Sah\Proxy\Api\V1\IntegrationRef $integration
      *           Integration identifies the configured integration when callers use
      *           integration id/uuid routing (parity with JSON /v1/call). Omit when
@@ -114,7 +101,7 @@ class CallRequest extends \Google\Protobuf\Internal\Message
 
     /**
      * Body is the raw request body forwarded to the upstream. Opaque to
-     * the proxy beyond hashing it for signature verification.
+     * the proxy.
      *
      * Generated from protobuf field <code>bytes body = 2 [json_name = "body"];</code>
      * @return string
@@ -126,7 +113,7 @@ class CallRequest extends \Google\Protobuf\Internal\Message
 
     /**
      * Body is the raw request body forwarded to the upstream. Opaque to
-     * the proxy beyond hashing it for signature verification.
+     * the proxy.
      *
      * Generated from protobuf field <code>bytes body = 2 [json_name = "body"];</code>
      * @param string $var
@@ -136,45 +123,6 @@ class CallRequest extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkString($var, false);
         $this->body = $var;
-
-        return $this;
-    }
-
-    /**
-     * Auth carries the inbound Algosure HMAC envelope. Required on every
-     * /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-     * ProblemDetails-shaped JSON body on the HTTP edge.
-     *
-     * Generated from protobuf field <code>.api.proxy.v1.AlgosureAuth auth = 3 [json_name = "auth"];</code>
-     * @return \Sah\Proxy\Api\V1\AlgosureAuth|null
-     */
-    public function getAuth()
-    {
-        return $this->auth;
-    }
-
-    public function hasAuth()
-    {
-        return isset($this->auth);
-    }
-
-    public function clearAuth()
-    {
-        unset($this->auth);
-    }
-
-    /**
-     * Auth carries the inbound Algosure HMAC envelope. Required on every
-     * /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-     * ProblemDetails-shaped JSON body on the HTTP edge.
-     *
-     * Generated from protobuf field <code>.api.proxy.v1.AlgosureAuth auth = 3 [json_name = "auth"];</code>
-     * @param \Sah\Proxy\Api\V1\AlgosureAuth $var
-     * @return $this
-     */
-    public function setAuth(\Sah\Proxy\Api\V1\AlgosureAuth|null $var)
-    {
-        $this->auth = $var;
 
         return $this;
     }
