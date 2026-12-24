@@ -1,6 +1,6 @@
 /**
- * `proxy.call()` — structured invocation against `/v1/call`, signed with
- * canonical session-credential HMAC.
+ * `proxy.call()` — structured invocation against `/v1/call`, authenticated
+ * with the ISA session credential.
  *
  * Wire envelope (opaque pass-through; do NOT flatten):
  *
@@ -12,9 +12,6 @@
  *
  * Plus `Idempotency-Key` (auto-minted UUID v4 if the caller omits one)
  * and `Content-Type: application/json`.
- *
- * This is the SDK↔proxy hop. The proxy↔downstream hop remains Algosure
- * HMAC and is handled server-side — see ADR-035 (amended in this PR).
  */
 import { signRequest } from "../core/auth/signRequest.js";
 import { IsaApiError, IsaConfigError, IsaIdempotencyConflictError, IsaUnauthorizedError, IsaValidationError, } from "../zyins/apiError.js";

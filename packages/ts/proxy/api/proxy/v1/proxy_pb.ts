@@ -22,13 +22,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file api/proxy/v1/proxy.proto.
  */
 export const file_api_proxy_v1_proxy: GenFile = /*@__PURE__*/
-  fileDesc("ChhhcGkvcHJveHkvdjEvcHJveHkucHJvdG8SDGFwaS5wcm94eS52MSKeAQoLQ2FsbFJlcXVlc3QSJAoGdGFyZ2V0GAEgASgLMhQuYXBpLnByb3h5LnYxLlRhcmdldBIMCgRib2R5GAIgASgMEigKBGF1dGgYAyABKAsyGi5hcGkucHJveHkudjEuQWxnb3N1cmVBdXRoEjEKC2ludGVncmF0aW9uGAQgASgLMhwuYXBpLnByb3h5LnYxLkludGVncmF0aW9uUmVmIjQKBlRhcmdldBIMCgRob3N0GAEgASgJEg4KBm1ldGhvZBgCIAEoCRIMCgRwYXRoGAMgASgJImAKDEFsZ29zdXJlQXV0aBIVCg1hdXRob3JpemF0aW9uGAEgASgJEhIKCnNjb3BlX2hvc3QYAiABKAkSEQoJdGltZXN0YW1wGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkilgEKDENhbGxSZXNwb25zZRIOCgZzdGF0dXMYASABKAUSDAoEYm9keRgCIAEoDBI4CgdoZWFkZXJzGAMgAygLMicuYXBpLnByb3h5LnYxLkNhbGxSZXNwb25zZS5IZWFkZXJzRW50cnkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiPAoOSW50ZWdyYXRpb25SZWYSDgoEdXVpZBgBIAEoCUgAEgwKAmlkGAIgASgDSABCDAoKaWRlbnRpZmllcjJiCgxQcm94eVNlcnZpY2USUgoEQ2FsbBIZLmFwaS5wcm94eS52MS5DYWxsUmVxdWVzdBoaLmFwaS5wcm94eS52MS5DYWxsUmVzcG9uc2UiE4LT5JMCDToBKiIIL3YxL2NhbGxCxAEKEGNvbS5hcGkucHJveHkudjFCClByb3h5UHJvdG9QAVpKZ2l0aHViLmNvbS9Tb2Z0d2FyZS1BdXRvbWF0aW9uLUhvbGRpbmdzLUxMQy9zZGsvcHJveHkvYXBpL3Byb3h5L3YxO3Byb3h5djGiAgNBUFiqAhNJc2FTZGsuUHJveHkuQXBpLlYxygIQU2FoXFByb3h5XEFwaVxWMeICFVNhaFxQcm94eVxBcGlcVjFcTWV0YeoCDkFwaTo6UHJveHk6OlYxYgZwcm90bzM", [file_google_api_annotations]);
+  fileDesc("ChhhcGkvcHJveHkvdjEvcHJveHkucHJvdG8SDGFwaS5wcm94eS52MSJ0CgtDYWxsUmVxdWVzdBIkCgZ0YXJnZXQYASABKAsyFC5hcGkucHJveHkudjEuVGFyZ2V0EgwKBGJvZHkYAiABKAwSMQoLaW50ZWdyYXRpb24YBCABKAsyHC5hcGkucHJveHkudjEuSW50ZWdyYXRpb25SZWYiNAoGVGFyZ2V0EgwKBGhvc3QYASABKAkSDgoGbWV0aG9kGAIgASgJEgwKBHBhdGgYAyABKAkilgEKDENhbGxSZXNwb25zZRIOCgZzdGF0dXMYASABKAUSDAoEYm9keRgCIAEoDBI4CgdoZWFkZXJzGAMgAygLMicuYXBpLnByb3h5LnYxLkNhbGxSZXNwb25zZS5IZWFkZXJzRW50cnkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiPAoOSW50ZWdyYXRpb25SZWYSDgoEdXVpZBgBIAEoCUgAEgwKAmlkGAIgASgDSABCDAoKaWRlbnRpZmllcjJiCgxQcm94eVNlcnZpY2USUgoEQ2FsbBIZLmFwaS5wcm94eS52MS5DYWxsUmVxdWVzdBoaLmFwaS5wcm94eS52MS5DYWxsUmVzcG9uc2UiE4LT5JMCDToBKiIIL3YxL2NhbGxCxAEKEGNvbS5hcGkucHJveHkudjFCClByb3h5UHJvdG9QAVpKZ2l0aHViLmNvbS9Tb2Z0d2FyZS1BdXRvbWF0aW9uLUhvbGRpbmdzLUxMQy9zZGsvcHJveHkvYXBpL3Byb3h5L3YxO3Byb3h5djGiAgNBUFiqAhNJc2FTZGsuUHJveHkuQXBpLlYxygIQU2FoXFByb3h5XEFwaVxWMeICFVNhaFxQcm94eVxBcGlcVjFcTWV0YeoCDkFwaTo6UHJveHk6OlYxYgZwcm90bzM", [file_google_api_annotations]);
 
 /**
- * CallRequest is the structured envelope for a proxy call. Mirrors the
- * Algosure HMAC envelope: callers sign over method + path + body hash +
- * timestamp + sessionId; the proxy verifies the signature, resolves
- * `scope_host` to a scope, and forwards the call.
+ * CallRequest is the structured envelope for a proxy call. Callers
+ * authenticate with an ISA session credential; the proxy verifies it,
+ * resolves the scope, and forwards the call.
  *
  * @generated from message api.proxy.v1.CallRequest
  */
@@ -42,20 +41,11 @@ export type CallRequest = Message<"api.proxy.v1.CallRequest"> & {
 
   /**
    * Body is the raw request body forwarded to the upstream. Opaque to
-   * the proxy beyond hashing it for signature verification.
+   * the proxy.
    *
    * @generated from field: bytes body = 2;
    */
   body: Uint8Array;
-
-  /**
-   * Auth carries the inbound Algosure HMAC envelope. Required on every
-   * /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-   * ProblemDetails-shaped JSON body on the HTTP edge.
-   *
-   * @generated from field: api.proxy.v1.AlgosureAuth auth = 3;
-   */
-  auth?: AlgosureAuth | undefined;
 
   /**
    * Integration identifies the configured integration when callers use
@@ -116,59 +106,6 @@ export const TargetSchema: GenMessage<Target> = /*@__PURE__*/
   messageDesc(file_api_proxy_v1_proxy, 1);
 
 /**
- * AlgosureAuth carries the inbound HMAC envelope the caller signed.
- * The wire headers `*Host`, `*Timestamp`, `*sessionId` map to the
- * `scope_host`, `timestamp`, and `session_id` fields respectively;
- * `authorization` maps to the standard `Authorization` header.
- *
- * @generated from message api.proxy.v1.AlgosureAuth
- */
-export type AlgosureAuth = Message<"api.proxy.v1.AlgosureAuth"> & {
-  /**
-   * Authorization is the literal value of the inbound `Authorization`
-   * header (the full `Algosure-HMAC-SHA256 ...` string).
-   *
-   * @generated from field: string authorization = 1;
-   */
-  authorization: string;
-
-  /**
-   * ScopeHost is the Algosure salt-serving scope host — the logical
-   * scope the caller is operating against, as carried in the inbound
-   * `*Host` header. Distinct from `Target.host`, which is the upstream
-   * API hostname the proxy dials. Field number 2 is preserved from
-   * the prior `host` name; the rename is source-only.
-   *
-   * @generated from field: string scope_host = 2;
-   */
-  scopeHost: string;
-
-  /**
-   * Timestamp is the value of the inbound `*Timestamp` header — the
-   * RFC3339 wall-clock time the signature was computed.
-   *
-   * @generated from field: string timestamp = 3;
-   */
-  timestamp: string;
-
-  /**
-   * SessionId is the value of the inbound `*sessionId` header — a
-   * caller-chosen opaque token bound into the signature to defeat
-   * replay across sessions.
-   *
-   * @generated from field: string session_id = 4;
-   */
-  sessionId: string;
-};
-
-/**
- * Describes the message api.proxy.v1.AlgosureAuth.
- * Use `create(AlgosureAuthSchema)` to create a new message.
- */
-export const AlgosureAuthSchema: GenMessage<AlgosureAuth> = /*@__PURE__*/
-  messageDesc(file_api_proxy_v1_proxy, 2);
-
-/**
  * CallResponse echoes the upstream response verbatim. The proxy does
  * not interpret the body — pass-through is the contract — but it does
  * surface the upstream HTTP status and forwarded headers so callers
@@ -206,7 +143,7 @@ export type CallResponse = Message<"api.proxy.v1.CallResponse"> & {
  * Use `create(CallResponseSchema)` to create a new message.
  */
 export const CallResponseSchema: GenMessage<CallResponse> = /*@__PURE__*/
-  messageDesc(file_api_proxy_v1_proxy, 3);
+  messageDesc(file_api_proxy_v1_proxy, 2);
 
 /**
  * IntegrationRef identifies a pre-configured integration the proxy
@@ -247,7 +184,7 @@ export type IntegrationRef = Message<"api.proxy.v1.IntegrationRef"> & {
  * Use `create(IntegrationRefSchema)` to create a new message.
  */
 export const IntegrationRefSchema: GenMessage<IntegrationRef> = /*@__PURE__*/
-  messageDesc(file_api_proxy_v1_proxy, 4);
+  messageDesc(file_api_proxy_v1_proxy, 3);
 
 /**
  * ProxyService forwards authenticated calls to allow-listed integration

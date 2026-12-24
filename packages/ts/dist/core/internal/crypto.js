@@ -2,14 +2,14 @@
  * Shared cryptographic utilities for internal use across the platform-client.
  *
  * Provides common helpers for SubtleCrypto resolution and hex encoding to
- * eliminate duplication between algosure/hmac.ts and license/deviceAuth.ts.
+ * eliminate duplication across the license, bootstrap and signing modules.
  */
 /**
  * Resolves the SubtleCrypto instance from the optional injection or the global.
  * Throws if SubtleCrypto is unavailable in the environment.
  *
  * @param injected Optional SubtleCrypto instance to use.
- * @param context  Context string for the error message (e.g., "Algosure", "License").
+ * @param context  Context string for the error message (e.g., "License").
  * @returns        The resolved SubtleCrypto instance.
  * @throws         Error if SubtleCrypto is not available.
  */
@@ -38,7 +38,7 @@ export function arrayBufferToHex(buffer) {
  * Centralizes the resolution so modules do not read `globalThis.fetch` directly.
  *
  * @param injected Optional fetch override.
- * @param context  Context string for the error message (e.g., "Algosure").
+ * @param context  Context string for the error message (e.g., "HTTP").
  * @returns        The resolved fetch implementation.
  * @throws         Error if fetch is not available.
  */
