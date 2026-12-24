@@ -25,35 +25,30 @@ namespace IsaSdk.Proxy.Api.V1 {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
             "ChhhcGkvcHJveHkvdjEvcHJveHkucHJvdG8SDGFwaS5wcm94eS52MRocZ29v",
-            "Z2xlL2FwaS9hbm5vdGF0aW9ucy5wcm90byK/AQoLQ2FsbFJlcXVlc3QSLAoG",
+            "Z2xlL2FwaS9hbm5vdGF0aW9ucy5wcm90byKPAQoLQ2FsbFJlcXVlc3QSLAoG",
             "dGFyZ2V0GAEgASgLMhQuYXBpLnByb3h5LnYxLlRhcmdldFIGdGFyZ2V0EhIK",
-            "BGJvZHkYAiABKAxSBGJvZHkSLgoEYXV0aBgDIAEoCzIaLmFwaS5wcm94eS52",
-            "MS5BbGdvc3VyZUF1dGhSBGF1dGgSPgoLaW50ZWdyYXRpb24YBCABKAsyHC5h",
-            "cGkucHJveHkudjEuSW50ZWdyYXRpb25SZWZSC2ludGVncmF0aW9uIkgKBlRh",
-            "cmdldBISCgRob3N0GAEgASgJUgRob3N0EhYKBm1ldGhvZBgCIAEoCVIGbWV0",
-            "aG9kEhIKBHBhdGgYAyABKAlSBHBhdGgikAEKDEFsZ29zdXJlQXV0aBIkCg1h",
-            "dXRob3JpemF0aW9uGAEgASgJUg1hdXRob3JpemF0aW9uEh0KCnNjb3BlX2hv",
-            "c3QYAiABKAlSCXNjb3BlSG9zdBIcCgl0aW1lc3RhbXAYAyABKAlSCXRpbWVz",
-            "dGFtcBIdCgpzZXNzaW9uX2lkGAQgASgJUglzZXNzaW9uSWQiuQEKDENhbGxS",
-            "ZXNwb25zZRIWCgZzdGF0dXMYASABKAVSBnN0YXR1cxISCgRib2R5GAIgASgM",
-            "UgRib2R5EkEKB2hlYWRlcnMYAyADKAsyJy5hcGkucHJveHkudjEuQ2FsbFJl",
-            "c3BvbnNlLkhlYWRlcnNFbnRyeVIHaGVhZGVycxo6CgxIZWFkZXJzRW50cnkS",
-            "EAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKAlSBXZhbHVlOgI4ASJG",
-            "Cg5JbnRlZ3JhdGlvblJlZhIUCgR1dWlkGAEgASgJSABSBHV1aWQSEAoCaWQY",
-            "AiABKANIAFICaWRCDAoKaWRlbnRpZmllcjJiCgxQcm94eVNlcnZpY2USUgoE",
-            "Q2FsbBIZLmFwaS5wcm94eS52MS5DYWxsUmVxdWVzdBoaLmFwaS5wcm94eS52",
-            "MS5DYWxsUmVzcG9uc2UiE4LT5JMCDToBKiIIL3YxL2NhbGxCxAEKEGNvbS5h",
-            "cGkucHJveHkudjFCClByb3h5UHJvdG9QAVpKZ2l0aHViLmNvbS9Tb2Z0d2Fy",
-            "ZS1BdXRvbWF0aW9uLUhvbGRpbmdzLUxMQy9zZGsvcHJveHkvYXBpL3Byb3h5",
-            "L3YxO3Byb3h5djGiAgNBUFiqAhNJc2FTZGsuUHJveHkuQXBpLlYxygIQU2Fo",
-            "XFByb3h5XEFwaVxWMeICFVNhaFxQcm94eVxBcGlcVjFcTWV0YeoCDkFwaTo6",
-            "UHJveHk6OlYxYgZwcm90bzM="));
+            "BGJvZHkYAiABKAxSBGJvZHkSPgoLaW50ZWdyYXRpb24YBCABKAsyHC5hcGku",
+            "cHJveHkudjEuSW50ZWdyYXRpb25SZWZSC2ludGVncmF0aW9uIkgKBlRhcmdl",
+            "dBISCgRob3N0GAEgASgJUgRob3N0EhYKBm1ldGhvZBgCIAEoCVIGbWV0aG9k",
+            "EhIKBHBhdGgYAyABKAlSBHBhdGgiuQEKDENhbGxSZXNwb25zZRIWCgZzdGF0",
+            "dXMYASABKAVSBnN0YXR1cxISCgRib2R5GAIgASgMUgRib2R5EkEKB2hlYWRl",
+            "cnMYAyADKAsyJy5hcGkucHJveHkudjEuQ2FsbFJlc3BvbnNlLkhlYWRlcnNF",
+            "bnRyeVIHaGVhZGVycxo6CgxIZWFkZXJzRW50cnkSEAoDa2V5GAEgASgJUgNr",
+            "ZXkSFAoFdmFsdWUYAiABKAlSBXZhbHVlOgI4ASJGCg5JbnRlZ3JhdGlvblJl",
+            "ZhIUCgR1dWlkGAEgASgJSABSBHV1aWQSEAoCaWQYAiABKANIAFICaWRCDAoK",
+            "aWRlbnRpZmllcjJiCgxQcm94eVNlcnZpY2USUgoEQ2FsbBIZLmFwaS5wcm94",
+            "eS52MS5DYWxsUmVxdWVzdBoaLmFwaS5wcm94eS52MS5DYWxsUmVzcG9uc2Ui",
+            "E4LT5JMCDToBKiIIL3YxL2NhbGxCxAEKEGNvbS5hcGkucHJveHkudjFCClBy",
+            "b3h5UHJvdG9QAVpKZ2l0aHViLmNvbS9Tb2Z0d2FyZS1BdXRvbWF0aW9uLUhv",
+            "bGRpbmdzLUxMQy9zZGsvcHJveHkvYXBpL3Byb3h5L3YxO3Byb3h5djGiAgNB",
+            "UFiqAhNJc2FTZGsuUHJveHkuQXBpLlYxygIQU2FoXFByb3h5XEFwaVxWMeIC",
+            "FVNhaFxQcm94eVxBcGlcVjFcTWV0YeoCDkFwaTo6UHJveHk6OlYxYgZwcm90",
+            "bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Google.Api.AnnotationsReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.CallRequest), global::IsaSdk.Proxy.Api.V1.CallRequest.Parser, new[]{ "Target", "Body", "Auth", "Integration" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.CallRequest), global::IsaSdk.Proxy.Api.V1.CallRequest.Parser, new[]{ "Target", "Body", "Integration" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.Target), global::IsaSdk.Proxy.Api.V1.Target.Parser, new[]{ "Host", "Method", "Path" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.AlgosureAuth), global::IsaSdk.Proxy.Api.V1.AlgosureAuth.Parser, new[]{ "Authorization", "ScopeHost", "Timestamp", "SessionId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.CallResponse), global::IsaSdk.Proxy.Api.V1.CallResponse.Parser, new[]{ "Status", "Body", "Headers" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { null, }),
             new pbr::GeneratedClrTypeInfo(typeof(global::IsaSdk.Proxy.Api.V1.IntegrationRef), global::IsaSdk.Proxy.Api.V1.IntegrationRef.Parser, new[]{ "Uuid", "Id" }, new[]{ "Identifier" }, null, null, null)
           }));
@@ -63,10 +58,9 @@ namespace IsaSdk.Proxy.Api.V1 {
   }
   #region Messages
   /// <summary>
-  /// CallRequest is the structured envelope for a proxy call. Mirrors the
-  /// Algosure HMAC envelope: callers sign over method + path + body hash +
-  /// timestamp + sessionId; the proxy verifies the signature, resolves
-  /// `scope_host` to a scope, and forwards the call.
+  /// CallRequest is the structured envelope for a proxy call. Callers
+  /// authenticate with an ISA session credential; the proxy verifies it,
+  /// resolves the scope, and forwards the call.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class CallRequest : pb::IMessage<CallRequest>
@@ -105,7 +99,6 @@ namespace IsaSdk.Proxy.Api.V1 {
     public CallRequest(CallRequest other) : this() {
       target_ = other.target_ != null ? other.target_.Clone() : null;
       body_ = other.body_;
-      auth_ = other.auth_ != null ? other.auth_.Clone() : null;
       integration_ = other.integration_ != null ? other.integration_.Clone() : null;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
@@ -136,7 +129,7 @@ namespace IsaSdk.Proxy.Api.V1 {
     private pb::ByteString body_ = pb::ByteString.Empty;
     /// <summary>
     /// Body is the raw request body forwarded to the upstream. Opaque to
-    /// the proxy beyond hashing it for signature verification.
+    /// the proxy.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -144,23 +137,6 @@ namespace IsaSdk.Proxy.Api.V1 {
       get { return body_; }
       set {
         body_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
-    }
-
-    /// <summary>Field number for the "auth" field.</summary>
-    public const int AuthFieldNumber = 3;
-    private global::IsaSdk.Proxy.Api.V1.AlgosureAuth auth_;
-    /// <summary>
-    /// Auth carries the inbound Algosure HMAC envelope. Required on every
-    /// /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-    /// ProblemDetails-shaped JSON body on the HTTP edge.
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public global::IsaSdk.Proxy.Api.V1.AlgosureAuth Auth {
-      get { return auth_; }
-      set {
-        auth_ = value;
       }
     }
 
@@ -199,7 +175,6 @@ namespace IsaSdk.Proxy.Api.V1 {
       }
       if (!object.Equals(Target, other.Target)) return false;
       if (Body != other.Body) return false;
-      if (!object.Equals(Auth, other.Auth)) return false;
       if (!object.Equals(Integration, other.Integration)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -210,7 +185,6 @@ namespace IsaSdk.Proxy.Api.V1 {
       int hash = 1;
       if (target_ != null) hash ^= Target.GetHashCode();
       if (Body.Length != 0) hash ^= Body.GetHashCode();
-      if (auth_ != null) hash ^= Auth.GetHashCode();
       if (integration_ != null) hash ^= Integration.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -238,10 +212,6 @@ namespace IsaSdk.Proxy.Api.V1 {
         output.WriteRawTag(18);
         output.WriteBytes(Body);
       }
-      if (auth_ != null) {
-        output.WriteRawTag(26);
-        output.WriteMessage(Auth);
-      }
       if (integration_ != null) {
         output.WriteRawTag(34);
         output.WriteMessage(Integration);
@@ -264,10 +234,6 @@ namespace IsaSdk.Proxy.Api.V1 {
         output.WriteRawTag(18);
         output.WriteBytes(Body);
       }
-      if (auth_ != null) {
-        output.WriteRawTag(26);
-        output.WriteMessage(Auth);
-      }
       if (integration_ != null) {
         output.WriteRawTag(34);
         output.WriteMessage(Integration);
@@ -287,9 +253,6 @@ namespace IsaSdk.Proxy.Api.V1 {
       }
       if (Body.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeBytesSize(Body);
-      }
-      if (auth_ != null) {
-        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Auth);
       }
       if (integration_ != null) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Integration);
@@ -314,12 +277,6 @@ namespace IsaSdk.Proxy.Api.V1 {
       }
       if (other.Body.Length != 0) {
         Body = other.Body;
-      }
-      if (other.auth_ != null) {
-        if (auth_ == null) {
-          Auth = new global::IsaSdk.Proxy.Api.V1.AlgosureAuth();
-        }
-        Auth.MergeFrom(other.Auth);
       }
       if (other.integration_ != null) {
         if (integration_ == null) {
@@ -357,13 +314,6 @@ namespace IsaSdk.Proxy.Api.V1 {
             Body = input.ReadBytes();
             break;
           }
-          case 26: {
-            if (auth_ == null) {
-              Auth = new global::IsaSdk.Proxy.Api.V1.AlgosureAuth();
-            }
-            input.ReadMessage(Auth);
-            break;
-          }
           case 34: {
             if (integration_ == null) {
               Integration = new global::IsaSdk.Proxy.Api.V1.IntegrationRef();
@@ -399,13 +349,6 @@ namespace IsaSdk.Proxy.Api.V1 {
           }
           case 18: {
             Body = input.ReadBytes();
-            break;
-          }
-          case 26: {
-            if (auth_ == null) {
-              Auth = new global::IsaSdk.Proxy.Api.V1.AlgosureAuth();
-            }
-            input.ReadMessage(Auth);
             break;
           }
           case 34: {
@@ -712,341 +655,6 @@ namespace IsaSdk.Proxy.Api.V1 {
   }
 
   /// <summary>
-  /// AlgosureAuth carries the inbound HMAC envelope the caller signed.
-  /// The wire headers `*Host`, `*Timestamp`, `*sessionId` map to the
-  /// `scope_host`, `timestamp`, and `session_id` fields respectively;
-  /// `authorization` maps to the standard `Authorization` header.
-  /// </summary>
-  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
-  public sealed partial class AlgosureAuth : pb::IMessage<AlgosureAuth>
-  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
-      , pb::IBufferMessage
-  #endif
-  {
-    private static readonly pb::MessageParser<AlgosureAuth> _parser = new pb::MessageParser<AlgosureAuth>(() => new AlgosureAuth());
-    private pb::UnknownFieldSet _unknownFields;
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public static pb::MessageParser<AlgosureAuth> Parser { get { return _parser; } }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public static pbr::MessageDescriptor Descriptor {
-      get { return global::IsaSdk.Proxy.Api.V1.ProxyReflection.Descriptor.MessageTypes[2]; }
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    pbr::MessageDescriptor pb::IMessage.Descriptor {
-      get { return Descriptor; }
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public AlgosureAuth() {
-      OnConstruction();
-    }
-
-    partial void OnConstruction();
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public AlgosureAuth(AlgosureAuth other) : this() {
-      authorization_ = other.authorization_;
-      scopeHost_ = other.scopeHost_;
-      timestamp_ = other.timestamp_;
-      sessionId_ = other.sessionId_;
-      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public AlgosureAuth Clone() {
-      return new AlgosureAuth(this);
-    }
-
-    /// <summary>Field number for the "authorization" field.</summary>
-    public const int AuthorizationFieldNumber = 1;
-    private string authorization_ = "";
-    /// <summary>
-    /// Authorization is the literal value of the inbound `Authorization`
-    /// header (the full `Algosure-HMAC-SHA256 ...` string).
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public string Authorization {
-      get { return authorization_; }
-      set {
-        authorization_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
-    }
-
-    /// <summary>Field number for the "scope_host" field.</summary>
-    public const int ScopeHostFieldNumber = 2;
-    private string scopeHost_ = "";
-    /// <summary>
-    /// ScopeHost is the Algosure salt-serving scope host — the logical
-    /// scope the caller is operating against, as carried in the inbound
-    /// `*Host` header. Distinct from `Target.host`, which is the upstream
-    /// API hostname the proxy dials. Field number 2 is preserved from
-    /// the prior `host` name; the rename is source-only.
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public string ScopeHost {
-      get { return scopeHost_; }
-      set {
-        scopeHost_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
-    }
-
-    /// <summary>Field number for the "timestamp" field.</summary>
-    public const int TimestampFieldNumber = 3;
-    private string timestamp_ = "";
-    /// <summary>
-    /// Timestamp is the value of the inbound `*Timestamp` header — the
-    /// RFC3339 wall-clock time the signature was computed.
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public string Timestamp {
-      get { return timestamp_; }
-      set {
-        timestamp_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
-    }
-
-    /// <summary>Field number for the "session_id" field.</summary>
-    public const int SessionIdFieldNumber = 4;
-    private string sessionId_ = "";
-    /// <summary>
-    /// SessionId is the value of the inbound `*sessionId` header — a
-    /// caller-chosen opaque token bound into the signature to defeat
-    /// replay across sessions.
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public string SessionId {
-      get { return sessionId_; }
-      set {
-        sessionId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public override bool Equals(object other) {
-      return Equals(other as AlgosureAuth);
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public bool Equals(AlgosureAuth other) {
-      if (ReferenceEquals(other, null)) {
-        return false;
-      }
-      if (ReferenceEquals(other, this)) {
-        return true;
-      }
-      if (Authorization != other.Authorization) return false;
-      if (ScopeHost != other.ScopeHost) return false;
-      if (Timestamp != other.Timestamp) return false;
-      if (SessionId != other.SessionId) return false;
-      return Equals(_unknownFields, other._unknownFields);
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public override int GetHashCode() {
-      int hash = 1;
-      if (Authorization.Length != 0) hash ^= Authorization.GetHashCode();
-      if (ScopeHost.Length != 0) hash ^= ScopeHost.GetHashCode();
-      if (Timestamp.Length != 0) hash ^= Timestamp.GetHashCode();
-      if (SessionId.Length != 0) hash ^= SessionId.GetHashCode();
-      if (_unknownFields != null) {
-        hash ^= _unknownFields.GetHashCode();
-      }
-      return hash;
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public override string ToString() {
-      return pb::JsonFormatter.ToDiagnosticString(this);
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public void WriteTo(pb::CodedOutputStream output) {
-    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
-      output.WriteRawMessage(this);
-    #else
-      if (Authorization.Length != 0) {
-        output.WriteRawTag(10);
-        output.WriteString(Authorization);
-      }
-      if (ScopeHost.Length != 0) {
-        output.WriteRawTag(18);
-        output.WriteString(ScopeHost);
-      }
-      if (Timestamp.Length != 0) {
-        output.WriteRawTag(26);
-        output.WriteString(Timestamp);
-      }
-      if (SessionId.Length != 0) {
-        output.WriteRawTag(34);
-        output.WriteString(SessionId);
-      }
-      if (_unknownFields != null) {
-        _unknownFields.WriteTo(output);
-      }
-    #endif
-    }
-
-    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
-      if (Authorization.Length != 0) {
-        output.WriteRawTag(10);
-        output.WriteString(Authorization);
-      }
-      if (ScopeHost.Length != 0) {
-        output.WriteRawTag(18);
-        output.WriteString(ScopeHost);
-      }
-      if (Timestamp.Length != 0) {
-        output.WriteRawTag(26);
-        output.WriteString(Timestamp);
-      }
-      if (SessionId.Length != 0) {
-        output.WriteRawTag(34);
-        output.WriteString(SessionId);
-      }
-      if (_unknownFields != null) {
-        _unknownFields.WriteTo(ref output);
-      }
-    }
-    #endif
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public int CalculateSize() {
-      int size = 0;
-      if (Authorization.Length != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeStringSize(Authorization);
-      }
-      if (ScopeHost.Length != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeStringSize(ScopeHost);
-      }
-      if (Timestamp.Length != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeStringSize(Timestamp);
-      }
-      if (SessionId.Length != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeStringSize(SessionId);
-      }
-      if (_unknownFields != null) {
-        size += _unknownFields.CalculateSize();
-      }
-      return size;
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public void MergeFrom(AlgosureAuth other) {
-      if (other == null) {
-        return;
-      }
-      if (other.Authorization.Length != 0) {
-        Authorization = other.Authorization;
-      }
-      if (other.ScopeHost.Length != 0) {
-        ScopeHost = other.ScopeHost;
-      }
-      if (other.Timestamp.Length != 0) {
-        Timestamp = other.Timestamp;
-      }
-      if (other.SessionId.Length != 0) {
-        SessionId = other.SessionId;
-      }
-      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
-    }
-
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public void MergeFrom(pb::CodedInputStream input) {
-    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
-      input.ReadRawMessage(this);
-    #else
-      uint tag;
-      while ((tag = input.ReadTag()) != 0) {
-      if ((tag & 7) == 4) {
-        // Abort on any end group tag.
-        return;
-      }
-      switch(tag) {
-          default:
-            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
-            break;
-          case 10: {
-            Authorization = input.ReadString();
-            break;
-          }
-          case 18: {
-            ScopeHost = input.ReadString();
-            break;
-          }
-          case 26: {
-            Timestamp = input.ReadString();
-            break;
-          }
-          case 34: {
-            SessionId = input.ReadString();
-            break;
-          }
-        }
-      }
-    #endif
-    }
-
-    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
-      uint tag;
-      while ((tag = input.ReadTag()) != 0) {
-      if ((tag & 7) == 4) {
-        // Abort on any end group tag.
-        return;
-      }
-      switch(tag) {
-          default:
-            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
-            break;
-          case 10: {
-            Authorization = input.ReadString();
-            break;
-          }
-          case 18: {
-            ScopeHost = input.ReadString();
-            break;
-          }
-          case 26: {
-            Timestamp = input.ReadString();
-            break;
-          }
-          case 34: {
-            SessionId = input.ReadString();
-            break;
-          }
-        }
-      }
-    }
-    #endif
-
-  }
-
-  /// <summary>
   /// CallResponse echoes the upstream response verbatim. The proxy does
   /// not interpret the body — pass-through is the contract — but it does
   /// surface the upstream HTTP status and forwarded headers so callers
@@ -1067,7 +675,7 @@ namespace IsaSdk.Proxy.Api.V1 {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::IsaSdk.Proxy.Api.V1.ProxyReflection.Descriptor.MessageTypes[3]; }
+      get { return global::IsaSdk.Proxy.Api.V1.ProxyReflection.Descriptor.MessageTypes[2]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1345,7 +953,7 @@ namespace IsaSdk.Proxy.Api.V1 {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::IsaSdk.Proxy.Api.V1.ProxyReflection.Descriptor.MessageTypes[4]; }
+      get { return global::IsaSdk.Proxy.Api.V1.ProxyReflection.Descriptor.MessageTypes[3]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
