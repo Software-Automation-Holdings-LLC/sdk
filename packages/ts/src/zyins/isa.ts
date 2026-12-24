@@ -1614,9 +1614,7 @@ interface ProxyNamespaceOptions {
 
 /**
  * `isa.proxy.*` — structured invocation against the platform `/v1/call`
- * endpoint. The SDK↔proxy hop is signed with canonical session-credential
- * HMAC (ADR-035 amendment, PR #<this>); the proxy↔downstream hop remains
- * Algosure HMAC and is handled server-side.
+ * endpoint, authenticated with the ISA session credential (ADR-035).
  *
  * `proxy.call()` requires a Session identity. Bearer and License callers
  * must exchange credentials for a session first.

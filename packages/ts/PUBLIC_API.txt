@@ -1452,14 +1452,14 @@ export declare function buildBootstrapSignatureAsync(input: BootstrapInput, subt
  * Shared cryptographic utilities for internal use across the platform-client.
  *
  * Provides common helpers for SubtleCrypto resolution and hex encoding to
- * eliminate duplication between algosure/hmac.ts and license/deviceAuth.ts.
+ * eliminate duplication across the license, bootstrap and signing modules.
  */
 /**
  * Resolves the SubtleCrypto instance from the optional injection or the global.
  * Throws if SubtleCrypto is unavailable in the environment.
  *
  * @param injected Optional SubtleCrypto instance to use.
- * @param context  Context string for the error message (e.g., "Algosure", "License").
+ * @param context  Context string for the error message (e.g., "License").
  * @returns        The resolved SubtleCrypto instance.
  * @throws         Error if SubtleCrypto is not available.
  */
@@ -1476,7 +1476,7 @@ export declare function arrayBufferToHex(buffer: ArrayBuffer): string;
  * Centralizes the resolution so modules do not read `globalThis.fetch` directly.
  *
  * @param injected Optional fetch override.
- * @param context  Context string for the error message (e.g., "Algosure").
+ * @param context  Context string for the error message (e.g., "HTTP").
  * @returns        The resolved fetch implementation.
  * @throws         Error if fetch is not available.
  */
@@ -1983,8 +1983,6 @@ export { type BearerIdentity, ENV_VAR_NAMES, type IsaIdentity, type LicenseIdent
 export { IsaApiError, IsaCaseExpiredError, IsaConfigError, IsaError, IsaIdempotencyConflictError, IsaLicenseError, type IsaLicenseErrorCode, type IsaNotActivatedCode, IsaNotActivatedError, isApiError, IsaRateLimitError, IsaTimeoutError, IsaUnauthorizedError, IsaValidationError, isIdempotencyConflictError, isNotActivatedError, } from "./zyins/apiError.js";
 export { decryptCase, encryptCase, IsaCaseDecryptError, type TCaseCryptoOptions, type TCaseEnvelope, type TEncryptedCase, } from "./account/caseCrypto.js";
 export { canonicalString, formatTimestamp, type SignClock, signRequest, type SignRequestHeaders, type SignRequestInput, type SignRequestResult, } from "./core/auth/signRequest.js";
-export { buildEmbeddedAlgosureHeaders, computeEmbeddedAlgosureHMAC, type EmbeddedAlgosureArgs, type EmbeddedAlgosureHeaders, isEmbeddedSaltIdValid, } from "./proxy/algosure/embedded.js";
-export { ALGOSURE_TIME_BUCKET_MS, type AlgosureHeaders, type AlgosureHMACArgs, buildAlgosureHeaders, computeAlgosureHMAC, DEFAULT_SALT_PROXY_URL, deriveSimpleKey, } from "./proxy/algosure/hmac.js";
 export { type Envelope, type RawResponse, type RawResponseResult } from "./zyins/envelope.js";
 export { type Applicant, type Condition, Height, type Medication, NicotineDuration, type NicotineProductUsage, NicotineUsage, type NicotineUsageInput, Sex, Weight, } from "./zyins/applicant.js";
 export { Coverage, type CoverageInput, type CoverageType, type FaceValueCoverage, isMulti, type MonthlyBudgetCoverage, type MultiCoverage, QuoteType, type SingleCoverage, } from "./zyins/coverage.js";
@@ -2002,138 +2000,10 @@ export { type LogosFetch, type LogosGetOptions, type LogosResponse } from "./zyi
 export { ConditionCategories, type ConditionCategoryMetadata, ErrorAdviceCodes, ErrorCode, ErrorDocUrls, Product as ProductSlug, type ProductCarrierMetadata, ProductCarriers, type ProductMetadata, Products as ProductSlugs, Scope, ScopeDescriptions, SignEvent, SignEventLabels, State, type StateMetadata, States, } from "./catalog/index.js";
 export { type DebugLogger, debugLoggerFromEnv, type EnvReader, type LogSink, makeLogger, processEnv, redactBody, redactBodyString, redactHeaders, stderrSink, } from "./zyins/logger.js";
 //# sourceMappingURL=index.d.ts.map
-=== dist/proxy/algosure/embedded.d.ts ===
-import { type Clock } from "../../core/index.js";
-export type EmbeddedAlgosureHeaders = {
-    "Authorization": string;
-    "*Host": string;
-    "*Timestamp": string;
-    "*sessionId": string;
-    "*SaltId": string;
-};
-export interface EmbeddedAlgosureArgs {
-    /** Embedded salt content (form.metadata._algosure_salt). */
-    salt: string;
-    /** Embedded platform salt id (form.metadata._algosure_salt_id). */
-    saltId: number | string;
-    /** The *Host value (customer-scoped form host). */
-    host: string;
-    /** HTTP method. */
-    method: string;
-    /** Request path. */
-    path: string;
-    /** Request body — string passes through; objects are JSON-stringified. */
-    body?: string | object | null;
-    /** Session identifier (*sessionId). */
-    sessionId: string;
-    /** Explicit timestamp in ms; overrides the clock. */
-    time?: number;
-    /** Injectable clock facade; defaults to systemClock. */
-    clock?: Clock;
-    /** Injectable SubtleCrypto; defaults to globalThis.crypto.subtle. */
-    subtle?: SubtleCrypto;
-}
-/**
- * Returns true when `saltId` round-trips cleanly to the proxy verifier's
- * positive-integer parse. Rejecting here surfaces a malformed embed at
- * the signer rather than as an opaque 4xx downstream.
- */
-export declare function isEmbeddedSaltIdValid(saltId: unknown): boolean;
-/**
- * Computes [hmacTag, timestampUsed] for an Algosure-authenticated request,
- * using a caller-supplied embedded salt. No runtime fetch occurs.
- */
-export declare function computeEmbeddedAlgosureHMAC(args: EmbeddedAlgosureArgs): Promise<[string, number]>;
-/**
- * Builds the full embedded-Algosure header bag. The emitted *SaltId tells
- * the verifier which proxy_salts row the form was built against, decoupling
- * salt rotation from deployed-form lifetime.
- *
- * Use the bucket-aligned 30s window: client and server agree on the bucket
- * regardless of minor clock skew; the verifier still enforces ±30s drift.
- */
-export declare function buildEmbeddedAlgosureHeaders(args: EmbeddedAlgosureArgs): Promise<EmbeddedAlgosureHeaders>;
-export { ALGOSURE_TIME_BUCKET_MS } from "./hmac.js";
-//# sourceMappingURL=embedded.d.ts.map
-=== dist/proxy/algosure/hmac.d.ts ===
-import { type Clock } from "../../core/index.js";
-/** 30-second buckets for clock-skew tolerance. Must match server. */
-export declare const ALGOSURE_TIME_BUCKET_MS = 30000;
-/** Default proxy for fetching the rotating salt. */
-export declare const DEFAULT_SALT_PROXY_URL = "https://isaapi.com/proxy/get-authorizer-content";
-export interface AlgosureHMACArgs {
-    /** The *Host value (customer domain serving the salt). */
-    host: string;
-    /** HTTP method (GET, POST, etc.). */
-    method: string;
-    /** Request path (e.g., /v1/proxy/call). */
-    path: string;
-    /** Request body (string or object; objects are JSON-stringified). */
-    body?: string | object | null;
-    /** Session identifier. */
-    sessionId: string;
-    /** Explicit timestamp in ms. Takes precedence over clock. */
-    time?: number;
-    /** Injectable clock facade. Defaults to systemClock. */
-    clock?: Clock;
-    /** Optional override for the salt proxy URL (for tests and custom deployments). */
-    saltProxyUrl?: string;
-    /**
-     * Optional fetch implementation. Defaults to globalThis.fetch. Inject in
-     * environments without a global fetch (Node < 18, tests).
-     */
-    fetchImpl?: typeof fetch;
-    /**
-     * Optional SubtleCrypto instance. Defaults to globalThis.crypto.subtle.
-     * Inject for environments that provide crypto on a different global.
-     */
-    subtle?: SubtleCrypto;
-    /**
-     * Optional abort signal for the salt-proxy fetch. Prefer this when a caller
-     * already owns a signal (e.g., from a parent timeout controller).
-     */
-    signal?: AbortSignal;
-    /**
-     * Optional salt-proxy timeout in ms. If provided, the salt fetch is aborted
-     * after the timeout so header generation cannot block an outer request
-     * indefinitely.
-     */
-    saltTimeout?: number;
-}
-export type AlgosureHeaders = {
-    "Authorization": string;
-    "*Host": string;
-    "*Timestamp": string;
-    "*sessionId": string;
-};
-/**
- * Computes an HMAC-SHA256 authentication tag for an Algosure-authenticated
- * request.
- *
- * @returns [hexHmacTag, timestampUsed]
- */
-export declare function computeAlgosureHMAC(args: AlgosureHMACArgs): Promise<[string, number]>;
-/**
- * Builds the full Algosure authentication headers for a request.
- */
-export declare function buildAlgosureHeaders(args: AlgosureHMACArgs): Promise<AlgosureHeaders>;
-/**
- * Derives a simple key from the salt content using a time-bucketed index.
- * Must match the server-side derivation in auth/algosure/algosure.go.
- *
- * Exported for unit testing and advanced use; callers should prefer
- * computeAlgosureHMAC / buildAlgosureHeaders.
- */
-export declare function deriveSimpleKey(saltContent: string, timestampMs: number): string;
-//# sourceMappingURL=hmac.d.ts.map
-=== dist/proxy/algosure/index.d.ts ===
-export * from "./embedded.js";
-export * from "./hmac.js";
-//# sourceMappingURL=index.d.ts.map
 === dist/proxy/call.d.ts ===
 /**
- * `proxy.call()` — structured invocation against `/v1/call`, signed with
- * canonical session-credential HMAC.
+ * `proxy.call()` — structured invocation against `/v1/call`, authenticated
+ * with the ISA session credential.
  *
  * Wire envelope (opaque pass-through; do NOT flatten):
  *
@@ -2145,9 +2015,6 @@ export * from "./hmac.js";
  *
  * Plus `Idempotency-Key` (auto-minted UUID v4 if the caller omits one)
  * and `Content-Type: application/json`.
- *
- * This is the SDK↔proxy hop. The proxy↔downstream hop remains Algosure
- * HMAC and is handled server-side — see ADR-035 (amended in this PR).
  */
 import { type SignClock } from "../core/auth/signRequest.js";
 import { type SessionIdentity } from "../zyins/envFactory.js";
@@ -2193,70 +2060,13 @@ export declare function assertSessionIdentityForProxyCall(identity: {
 /**
  * @isa-sdk/proxy — internal transport package.
  *
- * Algosure HMAC signing primitives and the proxy-call wiring that
- * product facades (@isa-sdk/zyins, @isa-sdk/rapidsign) compose with.
+ * The session-authenticated proxy-call wiring that product facades
+ * (@isa-sdk/zyins, @isa-sdk/rapidsign) compose with.
  * Application code should NOT import from this package directly; it
  * imports the product facade, which has @isa-sdk/proxy as a transitive
  * dependency (ADR-035 "Proxy is internal-facing").
  */
-export * from "./algosure/index.js";
 export { assertSessionIdentityForProxyCall, proxyCall as proxyCallV2, type ProxyCallBinding, type ProxyCallOptions, type ProxyCallResult, } from "./call.js";
-export * from "./transport/call.js";
-//# sourceMappingURL=index.d.ts.map
-=== dist/proxy/transport/call.d.ts ===
-/**
- * Structured proxy-call helper. Wraps httpRequest with the `/v1/call` envelope
- * shape and the Algosure HMAC headers required by the platform proxy.
- */
-import { type Clock } from "../../core/index.js";
-export interface ProxyCallParams {
-    /** e.g., "https://proxy.isaapi.com" */
-    proxyOrigin: string;
-    /** Integration identifier registered in the proxy registry. */
-    integrationId: string;
-    /** The inner request params, forwarded in the envelope body. */
-    params: {
-        path: string;
-        method: string;
-        headers?: Record<string, string>;
-        body?: unknown;
-    };
-    /** The *Host value (customer domain for salt resolution). */
-    host: string;
-    /** Session identifier for Algosure binding. */
-    sessionId: string;
-    /** Optional clock facade for Algosure timestamp derivation. */
-    clock?: Clock;
-    /** Optional fetch override (for tests). */
-    fetchImpl?: typeof fetch;
-    /** Optional SubtleCrypto override (for tests/node). */
-    subtle?: SubtleCrypto;
-    /** Optional request timeout in ms. */
-    timeout?: number;
-    /**
-     * Optional abort signal for the salt-proxy fetch. Prefer this when a caller
-     * already owns a signal (e.g., from a parent timeout controller).
-     */
-    signal?: AbortSignal;
-    /**
-     * Optional salt-proxy timeout in ms. If provided, the salt fetch is aborted
-     * after the timeout so header generation cannot block indefinitely.
-     */
-    saltTimeout?: number;
-}
-export interface ProxyCallResponse {
-    status: number;
-    headers: Record<string, string>;
-    body: unknown;
-}
-/**
- * Issues a POST {proxyOrigin}/v1/call with the structured
- * `{integration_id, params}` envelope, signed with Algosure HMAC headers.
- */
-export declare function proxyCall(params: ProxyCallParams): Promise<ProxyCallResponse>;
-//# sourceMappingURL=call.d.ts.map
-=== dist/proxy/transport/index.d.ts ===
-export * from "./call.js";
 //# sourceMappingURL=index.d.ts.map
 === dist/rapidsign/client.d.ts ===
 /**
@@ -5558,9 +5368,7 @@ interface ProxyNamespaceOptions {
 }
 /**
  * `isa.proxy.*` — structured invocation against the platform `/v1/call`
- * endpoint. The SDK↔proxy hop is signed with canonical session-credential
- * HMAC (ADR-035 amendment, PR #<this>); the proxy↔downstream hop remains
- * Algosure HMAC and is handled server-side.
+ * endpoint, authenticated with the ISA session credential (ADR-035).
  *
  * `proxy.call()` requires a Session identity. Bearer and License callers
  * must exchange credentials for a session first.
