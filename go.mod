@@ -4,10 +4,10 @@
 //
 // Layout:
 //
-//	core/      — Auth, errors, Envelope, transport, debug, replay
+//	core/      — Auth, errors, Envelope, transport, debug
 //	zyins/     — Prequalify, Quote, datasets, namespace
 //	rapidsign/ — Documents, webhooks, awaitSignature
-//	proxy/     — Algosure verifier, raw-call transport
+//	proxy/     — raw-call transport
 //
 // Consumers depend on the root module and import sub-packages:
 //

@@ -482,95 +482,6 @@ func (h SignedHeaders) AsMap() map[string]string
     the session-signing wire contract.
 
 
-=== package core/replay ===
-package replay // import "github.com/Software-Automation-Holdings-LLC/sdk/core/replay"
-
-Package replay provides a short-lived "seen-once" cache used by HMAC verifiers
-to reject signature replay within the timestamp-tolerance window.
-
-A valid HMAC signature is body-bound and timestamp-bound, but within the
-tolerance window (typically tens of seconds to a few minutes) the same tag can
-be replayed. A verifier consults the ReplayCache before accepting a signature:
-if the key was already recorded, the request is rejected with ErrReplay. On
-first-use, the verifier records the key with a TTL equal to the tolerance window
-so expired entries cannot cause false positives after the window has elapsed.
-
-Implementations MUST be safe for concurrent use by multiple goroutines.
-
-Fail-closed: if the cache store is unavailable, callers MUST treat the error
-as a verification failure rather than admitting the request. The in-memory
-implementation never returns an error — network-backed implementations (e.g.
-Redis) surface infrastructure failures via SeenOnce.
-
-VARIABLES
-
-var ErrReplay = errors.New("replay: signature already used within window")
-    ErrReplay signals that a signature key was already recorded within its
-    replay window. Verifiers MUST map this to an authentication failure (HTTP
-    401 with a stable error code such as "replay_detected").
-
-
-TYPES
-
-type Cache interface {
-	// SeenOnce reports whether key has already been recorded within its
-	// window. On first call it records key and returns (false, nil).
-	// On subsequent calls within the window it returns (true, nil).
-	//
-	// A non-nil error indicates the cache backend is unavailable. Callers
-	// MUST treat this as a verification failure (fail-closed); admitting
-	// the request would reopen the replay vulnerability the cache exists
-	// to close.
-	SeenOnce(ctx context.Context, key string) (seen bool, err error)
-}
-    Cache records signature identifiers that have been seen within a replay
-    window. SeenOnce is the single operation callers use: it atomically checks
-    whether key was seen and, on first use, records it with TTL equal to the
-    caller-supplied window.
-
-    The key is the verifier's choice — typically a tuple such as (sessionId,
-    timestamp, tag) for Algosure or (keycode, deviceId, timestamp, tag) for
-    LicenseHMAC. Keys SHOULD be high-entropy so colliding keys across unrelated
-    requests are impossible.
-
-    Implementations MUST be safe for concurrent use.
-
-type InMemoryCache struct {
-	// Has unexported fields.
-}
-    InMemoryCache is a single-process Cache implementation backed by a map and
-    an insertion-ordered queue. It is safe for concurrent use.
-
-    Multi-instance deployments MUST swap this for a shared backend (e.g. Redis)
-    so a replayed request landing on a different instance is still rejected.
-
-func NewInMemoryCache(cfg MemoryConfig) (*InMemoryCache, error)
-    NewInMemoryCache constructs an InMemoryCache or returns an error if
-    cfg.Window is not positive.
-
-func (c *InMemoryCache) SeenOnce(_ context.Context, key string) (bool, error)
-    SeenOnce implements Cache.
-
-type MemoryConfig struct {
-	// Window is the TTL applied to each recorded key. Required; must be > 0.
-	// Callers pass the verifier's replay window (e.g. 60s for Algosure,
-	// 300s for LicenseHMAC). The cache rejects construction with a zero
-	// window rather than silently applying a default, since a silent
-	// default would hide a misconfigured verifier.
-	Window time.Duration
-
-	// MaxEntries caps live entries. Zero uses memoryCacheMaxDefault. When
-	// the cap is reached, the oldest entries are evicted in insertion
-	// order — correctness is preserved because expired entries are also
-	// evicted and the window bounds the replay risk of any evicted key.
-	MaxEntries int
-
-	// Now returns the current time. Nil uses time.Now. Injectable for tests.
-	Now func() time.Time
-}
-    MemoryConfig configures an InMemoryCache.
-
-
 === package core/transport ===
 package transport // import "github.com/Software-Automation-Holdings-LLC/sdk/core/transport"
 
@@ -3638,9 +3549,7 @@ Wire envelope (opaque pass-through; do NOT flatten):
     { integration_id | integration_uuid, method, params }
 
 Auth headers come from core.SignRequest (the canonical session signer);
-Idempotency-Key is auto-minted as a UUID v4 when the caller omits one. The
-SDK↔proxy hop is HMAC-signed; the proxy↔downstream hop remains Algosure HMAC and
-is handled server-side (ADR-035, amended in PR #<this>).
+Idempotency-Key is auto-minted as a UUID v4 when the caller omits one.
 
 CONSTANTS
 

@@ -8,9 +8,7 @@
 //
 // Auth headers come from core.SignRequest (the canonical session
 // signer); Idempotency-Key is auto-minted as a UUID v4 when the caller
-// omits one. The SDK↔proxy hop is HMAC-signed; the proxy↔downstream
-// hop remains Algosure HMAC and is handled server-side (ADR-035,
-// amended in PR #<this>).
+// omits one.
 package proxy
 
 import (

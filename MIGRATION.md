@@ -73,7 +73,6 @@ go mod tidy
 import (
     "github.com/Software-Automation-Holdings-LLC/sdk/zyins"
     "github.com/Software-Automation-Holdings-LLC/sdk/rapidsign"
-    "github.com/Software-Automation-Holdings-LLC/sdk/proxy/algosure"
     coretransport "github.com/Software-Automation-Holdings-LLC/sdk/core/transport"
 )
 ```
