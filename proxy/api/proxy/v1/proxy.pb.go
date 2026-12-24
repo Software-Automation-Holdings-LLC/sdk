@@ -33,21 +33,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CallRequest is the structured envelope for a proxy call. Mirrors the
-// Algosure HMAC envelope: callers sign over method + path + body hash +
-// timestamp + sessionId; the proxy verifies the signature, resolves
-// `scope_host` to a scope, and forwards the call.
+// CallRequest is the structured envelope for a proxy call. Callers
+// authenticate with an ISA session credential; the proxy verifies it,
+// resolves the scope, and forwards the call.
 type CallRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Target identifies the upstream endpoint to call.
 	Target *Target `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
 	// Body is the raw request body forwarded to the upstream. Opaque to
-	// the proxy beyond hashing it for signature verification.
+	// the proxy.
 	Body []byte `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
-	// Auth carries the inbound Algosure HMAC envelope. Required on every
-	// /v1/call; absent or invalid auth fails closed with HTTP 401 and a
-	// ProblemDetails-shaped JSON body on the HTTP edge.
-	Auth *AlgosureAuth `protobuf:"bytes,3,opt,name=auth,proto3" json:"auth,omitempty"`
 	// Integration identifies the configured integration when callers use
 	// integration id/uuid routing (parity with JSON /v1/call). Omit when
 	// `target` alone fully specifies the outbound call; when set, exactly
@@ -97,13 +92,6 @@ func (x *CallRequest) GetTarget() *Target {
 func (x *CallRequest) GetBody() []byte {
 	if x != nil {
 		return x.Body
-	}
-	return nil
-}
-
-func (x *CallRequest) GetAuth() *AlgosureAuth {
-	if x != nil {
-		return x.Auth
 	}
 	return nil
 }
@@ -184,90 +172,6 @@ func (x *Target) GetPath() string {
 	return ""
 }
 
-// AlgosureAuth carries the inbound HMAC envelope the caller signed.
-// The wire headers `*Host`, `*Timestamp`, `*sessionId` map to the
-// `scope_host`, `timestamp`, and `session_id` fields respectively;
-// `authorization` maps to the standard `Authorization` header.
-type AlgosureAuth struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Authorization is the literal value of the inbound `Authorization`
-	// header (the full `Algosure-HMAC-SHA256 ...` string).
-	Authorization string `protobuf:"bytes,1,opt,name=authorization,proto3" json:"authorization,omitempty"`
-	// ScopeHost is the Algosure salt-serving scope host — the logical
-	// scope the caller is operating against, as carried in the inbound
-	// `*Host` header. Distinct from `Target.host`, which is the upstream
-	// API hostname the proxy dials. Field number 2 is preserved from
-	// the prior `host` name; the rename is source-only.
-	ScopeHost string `protobuf:"bytes,2,opt,name=scope_host,json=scopeHost,proto3" json:"scope_host,omitempty"`
-	// Timestamp is the value of the inbound `*Timestamp` header — the
-	// RFC3339 wall-clock time the signature was computed.
-	Timestamp string `protobuf:"bytes,3,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	// SessionId is the value of the inbound `*sessionId` header — a
-	// caller-chosen opaque token bound into the signature to defeat
-	// replay across sessions.
-	SessionId     string `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AlgosureAuth) Reset() {
-	*x = AlgosureAuth{}
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AlgosureAuth) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AlgosureAuth) ProtoMessage() {}
-
-func (x *AlgosureAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AlgosureAuth.ProtoReflect.Descriptor instead.
-func (*AlgosureAuth) Descriptor() ([]byte, []int) {
-	return file_api_proxy_v1_proxy_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *AlgosureAuth) GetAuthorization() string {
-	if x != nil {
-		return x.Authorization
-	}
-	return ""
-}
-
-func (x *AlgosureAuth) GetScopeHost() string {
-	if x != nil {
-		return x.ScopeHost
-	}
-	return ""
-}
-
-func (x *AlgosureAuth) GetTimestamp() string {
-	if x != nil {
-		return x.Timestamp
-	}
-	return ""
-}
-
-func (x *AlgosureAuth) GetSessionId() string {
-	if x != nil {
-		return x.SessionId
-	}
-	return ""
-}
-
 // CallResponse echoes the upstream response verbatim. The proxy does
 // not interpret the body — pass-through is the contract — but it does
 // surface the upstream HTTP status and forwarded headers so callers
@@ -288,7 +192,7 @@ type CallResponse struct {
 
 func (x *CallResponse) Reset() {
 	*x = CallResponse{}
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[3]
+	mi := &file_api_proxy_v1_proxy_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +204,7 @@ func (x *CallResponse) String() string {
 func (*CallResponse) ProtoMessage() {}
 
 func (x *CallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[3]
+	mi := &file_api_proxy_v1_proxy_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +217,7 @@ func (x *CallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallResponse.ProtoReflect.Descriptor instead.
 func (*CallResponse) Descriptor() ([]byte, []int) {
-	return file_api_proxy_v1_proxy_proto_rawDescGZIP(), []int{3}
+	return file_api_proxy_v1_proxy_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CallResponse) GetStatus() int32 {
@@ -356,7 +260,7 @@ type IntegrationRef struct {
 
 func (x *IntegrationRef) Reset() {
 	*x = IntegrationRef{}
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[4]
+	mi := &file_api_proxy_v1_proxy_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -368,7 +272,7 @@ func (x *IntegrationRef) String() string {
 func (*IntegrationRef) ProtoMessage() {}
 
 func (x *IntegrationRef) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proxy_v1_proxy_proto_msgTypes[4]
+	mi := &file_api_proxy_v1_proxy_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -381,7 +285,7 @@ func (x *IntegrationRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationRef.ProtoReflect.Descriptor instead.
 func (*IntegrationRef) Descriptor() ([]byte, []int) {
-	return file_api_proxy_v1_proxy_proto_rawDescGZIP(), []int{4}
+	return file_api_proxy_v1_proxy_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *IntegrationRef) GetIdentifier() isIntegrationRef_Identifier {
@@ -432,23 +336,15 @@ var File_api_proxy_v1_proxy_proto protoreflect.FileDescriptor
 
 const file_api_proxy_v1_proxy_proto_rawDesc = "" +
 	"\n" +
-	"\x18api/proxy/v1/proxy.proto\x12\fapi.proxy.v1\x1a\x1cgoogle/api/annotations.proto\"\xbf\x01\n" +
+	"\x18api/proxy/v1/proxy.proto\x12\fapi.proxy.v1\x1a\x1cgoogle/api/annotations.proto\"\x8f\x01\n" +
 	"\vCallRequest\x12,\n" +
 	"\x06target\x18\x01 \x01(\v2\x14.api.proxy.v1.TargetR\x06target\x12\x12\n" +
-	"\x04body\x18\x02 \x01(\fR\x04body\x12.\n" +
-	"\x04auth\x18\x03 \x01(\v2\x1a.api.proxy.v1.AlgosureAuthR\x04auth\x12>\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body\x12>\n" +
 	"\vintegration\x18\x04 \x01(\v2\x1c.api.proxy.v1.IntegrationRefR\vintegration\"H\n" +
 	"\x06Target\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x16\n" +
 	"\x06method\x18\x02 \x01(\tR\x06method\x12\x12\n" +
-	"\x04path\x18\x03 \x01(\tR\x04path\"\x90\x01\n" +
-	"\fAlgosureAuth\x12$\n" +
-	"\rauthorization\x18\x01 \x01(\tR\rauthorization\x12\x1d\n" +
-	"\n" +
-	"scope_host\x18\x02 \x01(\tR\tscopeHost\x12\x1c\n" +
-	"\ttimestamp\x18\x03 \x01(\tR\ttimestamp\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x04 \x01(\tR\tsessionId\"\xb9\x01\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\xb9\x01\n" +
 	"\fCallResponse\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\x05R\x06status\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\fR\x04body\x12A\n" +
@@ -478,27 +374,25 @@ func file_api_proxy_v1_proxy_proto_rawDescGZIP() []byte {
 	return file_api_proxy_v1_proxy_proto_rawDescData
 }
 
-var file_api_proxy_v1_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_api_proxy_v1_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_api_proxy_v1_proxy_proto_goTypes = []any{
 	(*CallRequest)(nil),    // 0: api.proxy.v1.CallRequest
 	(*Target)(nil),         // 1: api.proxy.v1.Target
-	(*AlgosureAuth)(nil),   // 2: api.proxy.v1.AlgosureAuth
-	(*CallResponse)(nil),   // 3: api.proxy.v1.CallResponse
-	(*IntegrationRef)(nil), // 4: api.proxy.v1.IntegrationRef
-	nil,                    // 5: api.proxy.v1.CallResponse.HeadersEntry
+	(*CallResponse)(nil),   // 2: api.proxy.v1.CallResponse
+	(*IntegrationRef)(nil), // 3: api.proxy.v1.IntegrationRef
+	nil,                    // 4: api.proxy.v1.CallResponse.HeadersEntry
 }
 var file_api_proxy_v1_proxy_proto_depIdxs = []int32{
 	1, // 0: api.proxy.v1.CallRequest.target:type_name -> api.proxy.v1.Target
-	2, // 1: api.proxy.v1.CallRequest.auth:type_name -> api.proxy.v1.AlgosureAuth
-	4, // 2: api.proxy.v1.CallRequest.integration:type_name -> api.proxy.v1.IntegrationRef
-	5, // 3: api.proxy.v1.CallResponse.headers:type_name -> api.proxy.v1.CallResponse.HeadersEntry
-	0, // 4: api.proxy.v1.ProxyService.Call:input_type -> api.proxy.v1.CallRequest
-	3, // 5: api.proxy.v1.ProxyService.Call:output_type -> api.proxy.v1.CallResponse
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	3, // 1: api.proxy.v1.CallRequest.integration:type_name -> api.proxy.v1.IntegrationRef
+	4, // 2: api.proxy.v1.CallResponse.headers:type_name -> api.proxy.v1.CallResponse.HeadersEntry
+	0, // 3: api.proxy.v1.ProxyService.Call:input_type -> api.proxy.v1.CallRequest
+	2, // 4: api.proxy.v1.ProxyService.Call:output_type -> api.proxy.v1.CallResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_api_proxy_v1_proxy_proto_init() }
@@ -506,7 +400,7 @@ func file_api_proxy_v1_proxy_proto_init() {
 	if File_api_proxy_v1_proxy_proto != nil {
 		return
 	}
-	file_api_proxy_v1_proxy_proto_msgTypes[4].OneofWrappers = []any{
+	file_api_proxy_v1_proxy_proto_msgTypes[3].OneofWrappers = []any{
 		(*IntegrationRef_Uuid)(nil),
 		(*IntegrationRef_Id)(nil),
 	}
@@ -516,7 +410,7 @@ func file_api_proxy_v1_proxy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proxy_v1_proxy_proto_rawDesc), len(file_api_proxy_v1_proxy_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
