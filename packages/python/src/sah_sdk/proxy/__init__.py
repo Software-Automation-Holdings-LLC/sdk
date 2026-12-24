@@ -1,9 +1,7 @@
 """``sah_sdk.proxy`` — proxy product namespace.
 
 Today exposes :meth:`ProxyNamespace.call` for session-credential signed
-invocation against ``/v1/call``. The SDK↔proxy hop is HMAC-signed; the
-proxy↔downstream hop remains Algosure HMAC and is handled server-side
-(see ADR-035, amended in PR #<this>).
+invocation against ``/v1/call``. The SDK↔proxy hop is HMAC-signed.
 """
 
 from __future__ import annotations
