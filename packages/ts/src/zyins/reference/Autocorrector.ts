@@ -85,6 +85,12 @@ export interface DefaultAutocorrectorOptions {
 }
 
 /**
+ * The window scan is quadratic in word count. Picker input is a short
+ * phrase; anything longer is not text a typo map should rewrite.
+ */
+const MAX_WORDS = 64;
+
+/**
  * Default autocorrector. Implements the n-gram sliding-window algorithm
  * from the bpp2.0 picker hook.
  *
@@ -108,11 +114,13 @@ export interface DefaultAutocorrectorOptions {
  */
 export class DefaultAutocorrector implements Autocorrector {
   private readonly typoMap: ReadonlyMap<string, string>;
+  private readonly longestKey: number;
   private readonly _versionTag: string | undefined;
   private readonly _onApplied: ((event: AutocorrectAppliedEvent) => void) | undefined;
 
   constructor(opts: DefaultAutocorrectorOptions) {
     this.typoMap = opts.typoMap;
+    this.longestKey = longestKeyLength(opts.typoMap);
     this._versionTag = opts.versionTag;
     this._onApplied = opts.onApplied;
   }
@@ -126,9 +134,11 @@ export class DefaultAutocorrector implements Autocorrector {
    * Apply typo corrections.
    *
    * Mirrors the bpp2.0 algorithm:
-   *   1. Uppercase the input; tokenize on whitespace.
+   *   1. Uppercase the input; tokenize on whitespace. Text of more than
+   *      64 words returns verbatim and `onApplied` does not fire.
    *   2. For window size 1..wordCount, slide every contiguous n-gram.
-   *   3. Look up the n-gram in `typoMap`. Apply guard for the mode.
+   *   3. Look up the n-gram in `typoMap`. Apply guard for the mode. An
+   *      n-gram longer than the longest key cannot match and is never joined.
    *   4. Replace the matched span; mark positions consumed.
    *   5. Fill non-matched positions with the original (uppercased) word.
    *   6. Reassemble with single-space separator; preserve trailing space.
@@ -144,8 +154,9 @@ export class DefaultAutocorrector implements Autocorrector {
     // the way to the join and concatenates with `trailingWhitespace` to
     // emit a double space (cross-language SDK contract requires single).
     const words = upper.split(/\s+/).filter((w) => w !== "");
-    if (words.length === 0) return text;
+    if (words.length === 0 || words.length > MAX_WORDS) return text;
     if (this.typoMap.size === 0) return words.join(" ") + trailingWhitespace;
+    const starts = wordStarts(words);
     const result: (string | undefined)[] = Array.from<string | undefined>({ length: words.length });
     const consumed = new Set<number>();
     let changed = false;
@@ -153,9 +164,11 @@ export class DefaultAutocorrector implements Autocorrector {
     // Process larger phrases first while keeping each pass to its exact
     // n-gram size; shorter tail slices are handled by later passes.
     for (let windowSize = words.length - 1; windowSize >= 0; windowSize--) {
-      for (let i = 0; i < words.length; i++) {
-        const ngram = words.slice(i, i + windowSize + 1);
-        if (ngram.length !== windowSize + 1) continue;
+      for (let i = 0; i + windowSize < words.length; i++) {
+        const end = i + windowSize + 1;
+        // A window longer than every key cannot match; skip it unjoined.
+        if (starts[end]! - starts[i]! - 1 > this.longestKey) continue;
+        const ngram = words.slice(i, end);
         const key = ngram.join(" ");
 
         const correction = this.typoMap.get(key);
@@ -218,6 +231,27 @@ export class DefaultAutocorrector implements Autocorrector {
       ...(nextOnApplied !== undefined && { onApplied: nextOnApplied }),
     });
   }
+}
+
+function longestKeyLength(typoMap: ReadonlyMap<string, string>): number {
+  let longest = 0;
+  for (const key of typoMap.keys()) longest = Math.max(longest, key.length);
+  return longest;
+}
+
+/**
+ * Offset of each word in `words.join(" ")`, plus one entry past the end,
+ * so the window `words.slice(i, end)` joins to
+ * `starts[end] - starts[i] - 1` characters.
+ */
+function wordStarts(words: readonly string[]): number[] {
+  const starts = [0];
+  let offset = 0;
+  for (const word of words) {
+    offset += word.length + 1;
+    starts.push(offset);
+  }
+  return starts;
 }
 
 function containsPhrase(words: readonly string[], phrase: string): boolean {

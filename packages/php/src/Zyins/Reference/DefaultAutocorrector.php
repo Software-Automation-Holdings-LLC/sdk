@@ -9,10 +9,12 @@ namespace Isa\Sdk\Zyins\Reference;
  * `src/sah-ui/Input/TextField/useAutocorrect.js` in bpp2.0.
  *
  * Algorithm:
- *  1. Tokenize input on whitespace; uppercase.
+ *  1. Tokenize input on whitespace; uppercase. Input of more than 64
+ *     words returns verbatim.
  *  2. For window size 1..wordCount, slide every contiguous n-gram of
  *     input words.
- *  3. For each n-gram, lookup in `typoMap`.
+ *  3. For each n-gram, lookup in `typoMap`. An n-gram longer than the
+ *     longest key cannot match, so it is never joined.
  *  4. Skip on the typing-state guard:
  *     - {@see AutocorrectorInterface::MODE_KEYUP}: skip if
  *       `correction.includes(input) && correction.length > input.length`
@@ -37,6 +39,14 @@ namespace Isa\Sdk\Zyins\Reference;
 final class DefaultAutocorrector implements AutocorrectorInterface
 {
     /**
+     * The window scan is quadratic in word count. Picker input is a short
+     * phrase; anything longer is not text a typo map should rewrite.
+     */
+    private const MAX_WORDS = 64;
+
+    private readonly int $longestKey;
+
+    /**
      * Optional callback fired on every successful correction; receives
      * an event payload describing the swap. `null` by default.
      *
@@ -55,8 +65,13 @@ final class DefaultAutocorrector implements AutocorrectorInterface
         ?\Closure $onApplied = null,
     ) {
         $this->onApplied = $onApplied;
+        $this->longestKey = self::longestKey($typoMap);
     }
 
+    /**
+     * Text of more than 64 words is returned verbatim and `onApplied`
+     * does not fire.
+     */
     public function correct(string $text, string $mode = AutocorrectorInterface::MODE_SUBMIT): string
     {
         if ($text === '' || $this->typoMap === []) {
@@ -66,10 +81,14 @@ final class DefaultAutocorrector implements AutocorrectorInterface
 
         $trailingWhitespace = str_ends_with($text, ' ') ? ' ' : '';
         $upper = strtoupper($text);
-        $words = preg_split('/\s+/', $upper) ?: [];
+        $words = preg_split('/\s+/', $upper, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         /** @var list<string> $words */
         $words = array_values($words);
         $wordCount = count($words);
+        if ($wordCount > self::MAX_WORDS) {
+            return $text;
+        }
+        $starts = self::wordStarts($words);
 
         $newArr = array_fill(0, $wordCount, null);
         /** @var array<int,true> $addedIndices */
@@ -77,6 +96,11 @@ final class DefaultAutocorrector implements AutocorrectorInterface
 
         for ($numWords = 0; $numWords < $wordCount; $numWords++) {
             for ($i = 0; $i < $wordCount; $i++) {
+                // A window longer than every key cannot match; skip it unjoined.
+                $end = min($i + $numWords + 1, $wordCount);
+                if ($starts[$end] - $starts[$i] - 1 > $this->longestKey) {
+                    continue;
+                }
                 $toAdd = array_slice($words, $i, $numWords + 1);
                 $word = implode(' ', $toAdd);
                 if (! isset($this->typoMap[$word])) {
@@ -116,6 +140,37 @@ final class DefaultAutocorrector implements AutocorrectorInterface
             }
         }
         return implode(' ', $filled) . $trailingWhitespace;
+    }
+
+    /**
+     * @param array<array-key,string> $typoMap
+     */
+    private static function longestKey(array $typoMap): int
+    {
+        $longest = 0;
+        foreach (array_keys($typoMap) as $key) {
+            $longest = max($longest, strlen((string) $key));
+        }
+        return $longest;
+    }
+
+    /**
+     * Offset of each word in `implode(' ', $words)`, plus one entry past
+     * the end, so the window [$i, $end) joins to
+     * `$starts[$end] - $starts[$i] - 1` bytes.
+     *
+     * @param list<string> $words
+     * @return list<int>
+     */
+    private static function wordStarts(array $words): array
+    {
+        $starts = [0];
+        $offset = 0;
+        foreach ($words as $word) {
+            $offset += strlen($word) + 1;
+            $starts[] = $offset;
+        }
+        return $starts;
     }
 
     /**

@@ -86,10 +86,16 @@ type defaultAutocorrectorOptions struct {
 	onApplied  AutocorrectOnApplied
 }
 
+// maxWords caps the input the window scan accepts. The scan is quadratic
+// in word count; picker input is a short phrase, and anything longer is
+// not text a typo map should rewrite.
+const maxWords = 64
+
 // DefaultAutocorrector is the locked-spec n-gram window implementation.
 // Construct via [NewDefaultAutocorrector]; the zero value is not usable.
 type DefaultAutocorrector struct {
 	typoMap    map[string]string
+	longestKey int
 	versionTag string
 	onApplied  AutocorrectOnApplied
 }
@@ -110,11 +116,15 @@ func NewDefaultAutocorrector(typoMap map[string]string, opts ...AutocorrectorOpt
 		}
 	}
 	copied := make(map[string]string, len(typoMap))
+	longestKey := 0
 	for k, v := range typoMap {
-		copied[strings.ToUpper(k)] = v
+		upper := strings.ToUpper(k)
+		copied[upper] = v
+		longestKey = max(longestKey, len(upper))
 	}
 	return &DefaultAutocorrector{
 		typoMap:    copied,
+		longestKey: longestKey,
 		versionTag: resolved.versionTag,
 		onApplied:  resolved.onApplied,
 	}
@@ -140,13 +150,15 @@ func (a *DefaultAutocorrector) Clone(opts ...AutocorrectorOption) *DefaultAutoco
 	}
 	return &DefaultAutocorrector{
 		typoMap:    a.typoMap,
+		longestKey: a.longestKey,
 		versionTag: resolved.versionTag,
 		onApplied:  resolved.onApplied,
 	}
 }
 
 // Correct applies the typo map to text using the n-gram window
-// algorithm. See [Autocorrector] for the contract.
+// algorithm. See [Autocorrector] for the contract. Text of more than 64
+// words is returned verbatim and OnApplied does not fire.
 func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts CorrectOptions) string {
 	if text == "" || len(a.typoMap) == 0 {
 		return text
@@ -161,9 +173,10 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 	}
 	upper := strings.ToUpper(text)
 	words := splitWords(upper)
-	if len(words) == 0 {
+	if len(words) == 0 || len(words) > maxWords {
 		return text
 	}
+	starts := wordStarts(words)
 	result := make([]string, len(words))
 	addedIndices := make(map[int]struct{}, len(words))
 	var spans [][2]int
@@ -174,6 +187,10 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 		for i := range words {
 			end := i + numWords + 1
 			if end > len(words) {
+				continue
+			}
+			// A window longer than every key cannot match; skip it unjoined.
+			if starts[end]-starts[i]-1 > a.longestKey {
 				continue
 			}
 			windowWords := words[i:end]
@@ -241,6 +258,17 @@ func shouldApplyCorrection(input, correction, upperHaystack string, mode Autocor
 // /\s+/ tokenizer.
 func splitWords(s string) []string {
 	return strings.Fields(s)
+}
+
+// wordStarts returns the offset of each word in strings.Join(words, " "),
+// plus one entry past the end, so the window words[i:end] joins to
+// starts[end]-starts[i]-1 bytes.
+func wordStarts(words []string) []int {
+	starts := make([]int, len(words)+1)
+	for k, w := range words {
+		starts[k+1] = starts[k] + len(w) + 1
+	}
+	return starts
 }
 
 // compactStrings drops empty entries while preserving order. Empty
