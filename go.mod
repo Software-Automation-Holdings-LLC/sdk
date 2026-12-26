@@ -24,9 +24,4 @@ go 1.26.1
 
 require golang.org/x/sync v0.25.0
 
-require (
-	connectrpc.com/connect v1.21.1
-	golang.org/x/text v0.44.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5
-	google.golang.org/protobuf v1.36.12
-)
+require golang.org/x/text v0.44.0
