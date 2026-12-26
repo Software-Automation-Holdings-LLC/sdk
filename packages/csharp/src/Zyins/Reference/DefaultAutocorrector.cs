@@ -3,7 +3,8 @@
 //
 // Algorithm (spec §2):
 //   1. Tokenize on whitespace; uppercase every token.
-//   2. For windowSize = 1..wordCount, slide every contiguous n-gram.
+//   2. For windowSize = 1..longest typoMap key, slide every contiguous
+//      n-gram. Input past 16,384 chars or 1,024 words skips to step 8.
 //   3. Lookup the joined window in <c>typoMap</c>.
 //   4. Keyup guard: skip if correction startsWith-includes the input AND
 //      the correction is longer (mid-typing extension protection).
@@ -20,6 +21,7 @@
 // the window.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Isa.Sdk.Zyins.Reference;
@@ -32,7 +34,14 @@ public sealed class DefaultAutocorrector : IAutocorrector
 {
   private static readonly char[] Whitespace = new[] { ' ', '\t', '\n', '\r', '\v', '\f' };
 
+  // Picker text is a phrase. Past either bound the window scan is skipped
+  // and the text is returned normalized, so no input makes one call's work
+  // grow without limit.
+  private const int MaxInputLength = 16_384;
+  private const int MaxWords = 1_024;
+
   private readonly IReadOnlyDictionary<string, string> _typoMap;
+  private readonly int _longestKeyWords;
   private readonly Action<AutocorrectorAppliedEvent>? _onApplied;
 
   /// <summary>Build with a typoMap. Keys MUST be uppercased ahead of
@@ -47,6 +56,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
       Action<AutocorrectorAppliedEvent>? onApplied = null)
   {
     _typoMap = typoMap ?? throw new ArgumentNullException(nameof(typoMap));
+    _longestKeyWords = LongestKeyWordCount(typoMap);
     VersionTag = versionTag;
     _onApplied = onApplied;
   }
@@ -72,11 +82,18 @@ public sealed class DefaultAutocorrector : IAutocorrector
     var upperText = text.ToUpperInvariant();
     var words = upperText.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
     if (words.Length == 0) return text;
+    if (text.Length > MaxInputLength || words.Length > MaxWords)
+    {
+      return string.Join(" ", words) + trailingWhitespace;
+    }
 
     var slots = new string?[words.Length];
     var taken = new bool[words.Length];
 
-    for (var numWords = 0; numWords < words.Length; numWords++)
+    // A window wider than the longest key can never match, so the widest
+    // pass is the longest key, not the whole input.
+    var widest = Math.Min(words.Length, _longestKeyWords);
+    for (var numWords = 0; numWords < widest; numWords++)
     {
       for (var i = 0; i < words.Length; i++)
       {
@@ -112,6 +129,10 @@ public sealed class DefaultAutocorrector : IAutocorrector
     sb.Append(trailingWhitespace);
     return sb.ToString();
   }
+
+  /// <summary>Words of the longest key: the widest n-gram that can ever match.</summary>
+  private static int LongestKeyWordCount(IReadOnlyDictionary<string, string> typoMap)
+    => typoMap.Keys.Select(static key => key.Count(static c => c == ' ') + 1).DefaultIfEmpty(0).Max();
 
   private static bool ShouldCorrect(string window, string correction, string upperText, AutocorrectMode mode)
   {

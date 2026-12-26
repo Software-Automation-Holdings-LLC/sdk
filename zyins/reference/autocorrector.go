@@ -86,12 +86,25 @@ type defaultAutocorrectorOptions struct {
 	onApplied  AutocorrectOnApplied
 }
 
+// Picker text is a phrase. Past either bound the window scan is skipped
+// and the text is returned normalized, so no input makes one call's work
+// grow without limit.
+const (
+	maxAutocorrectInputLength = 16_384
+	maxAutocorrectWords       = 1_024
+)
+
 // DefaultAutocorrector is the locked-spec n-gram window implementation.
 // Construct via [NewDefaultAutocorrector]; the zero value is not usable.
+//
+// Input longer than 16,384 bytes or 1,024 words is returned normalized
+// (uppercased, whitespace collapsed) without corrections.
 type DefaultAutocorrector struct {
-	typoMap    map[string]string
-	versionTag string
-	onApplied  AutocorrectOnApplied
+	typoMap map[string]string
+	// longestKeyWords is the widest n-gram that can ever match.
+	longestKeyWords int
+	versionTag      string
+	onApplied       AutocorrectOnApplied
 }
 
 // NewDefaultAutocorrector returns a [DefaultAutocorrector] keyed on
@@ -110,13 +123,17 @@ func NewDefaultAutocorrector(typoMap map[string]string, opts ...AutocorrectorOpt
 		}
 	}
 	copied := make(map[string]string, len(typoMap))
+	longestKeyWords := 0
 	for k, v := range typoMap {
-		copied[strings.ToUpper(k)] = v
+		key := strings.ToUpper(k)
+		copied[key] = v
+		longestKeyWords = max(longestKeyWords, strings.Count(key, " ")+1)
 	}
 	return &DefaultAutocorrector{
-		typoMap:    copied,
-		versionTag: resolved.versionTag,
-		onApplied:  resolved.onApplied,
+		typoMap:         copied,
+		longestKeyWords: longestKeyWords,
+		versionTag:      resolved.versionTag,
+		onApplied:       resolved.onApplied,
 	}
 }
 
@@ -139,9 +156,10 @@ func (a *DefaultAutocorrector) Clone(opts ...AutocorrectorOption) *DefaultAutoco
 		}
 	}
 	return &DefaultAutocorrector{
-		typoMap:    a.typoMap,
-		versionTag: resolved.versionTag,
-		onApplied:  resolved.onApplied,
+		typoMap:         a.typoMap,
+		longestKeyWords: a.longestKeyWords,
+		versionTag:      resolved.versionTag,
+		onApplied:       resolved.onApplied,
 	}
 }
 
@@ -164,13 +182,17 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 	if len(words) == 0 {
 		return text
 	}
+	if len(text) > maxAutocorrectInputLength || len(words) > maxAutocorrectWords {
+		return strings.Join(words, " ") + trailingWhitespace
+	}
 	result := make([]string, len(words))
 	addedIndices := make(map[int]struct{}, len(words))
 	var spans [][2]int
 
 	// Mirror the JS double-loop: outer over window size minus one
-	// (numWords), inner over start position.
-	for numWords := 0; numWords < len(words); numWords++ {
+	// (numWords), inner over start position. A window wider than the
+	// longest key can never match, so the outer loop stops there.
+	for numWords := 0; numWords < min(len(words), a.longestKeyWords); numWords++ {
 		for i := range words {
 			end := i + numWords + 1
 			if end > len(words) {
