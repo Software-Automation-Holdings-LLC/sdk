@@ -101,16 +101,29 @@ func (a *DefaultAutocompleteAlgorithm) Clone(opts ...AutocompleteAlgorithmOption
 	return &DefaultAutocompleteAlgorithm{versionTag: resolved.versionTag, fuzzy: resolved.fuzzy}
 }
 
+// Query budget, in bytes and in words. The longest name in the bundled
+// catalog is 184 bytes and 21 words, so a query past either bound cannot be
+// a name being typed and yields no suggestions. Both are checked before any
+// per-candidate work: the fuzzy fallback costs query words × catalog tokens,
+// and the suggestion limit only applies after it.
+const (
+	maxAutocompleteQueryLength = 256
+	maxAutocompleteQueryWords  = 24
+)
+
 // Rank implements [AutocompleteAlgorithm].
 func (a *DefaultAutocompleteAlgorithm) Rank(_ context.Context, query string, candidates []CandidateConcept, opts AutocompleteOptions) []Suggestion {
-	if query == "" || len(candidates) == 0 {
+	if query == "" || len(strings.TrimSpace(query)) > maxAutocompleteQueryLength || len(candidates) == 0 {
+		return nil
+	}
+	wordsInInput := tokenizeAutocomplete(query)
+	if len(wordsInInput) > maxAutocompleteQueryWords {
 		return nil
 	}
 	filtered := filterCandidatesByKind(candidates, opts.Kinds)
 	if len(filtered) == 0 {
 		return nil
 	}
-	wordsInInput := tokenizeAutocomplete(query)
 	upperInput := strings.ToUpper(query)
 
 	prefilter := prefilterByWordOverlap(filtered, wordsInInput, upperInput)

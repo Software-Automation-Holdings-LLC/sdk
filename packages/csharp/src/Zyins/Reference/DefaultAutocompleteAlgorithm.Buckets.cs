@@ -263,7 +263,12 @@ internal static class AutocompleteFuzzy
   /// Per-token matching keeps a short query ("chrons") from being swamped by
   /// the edit distance of a long name ("CROHNSDISEASE"). Reuses the same
   /// primitives as <see cref="FuzzyMatchAlgorithm"/> for cross-language
-  /// parity.</summary>
+  /// parity.
+  ///
+  /// Catalog names share most of their tokens ("ACID", "HYDROCHLORIDE"), so
+  /// each distinct token is judged once per call: one phonetic encoding and
+  /// one distance check per query unit, whatever the number of names it
+  /// appears in.</summary>
   public static List<IConcept> Collect(
       string queryKey,
       IReadOnlyList<string> queryWords,
@@ -274,35 +279,41 @@ internal static class AutocompleteFuzzy
     var matched = new HashSet<string>(
         alreadyMatched.Select(AutocompleteFrequency.ScoreKey), StringComparer.Ordinal);
     var queryUnits = queryWords.Count > 1 ? queryWords : new List<string> { queryKey };
-    var queryCodes = queryUnits.Select(u => DoubleMetaphone.Encode(u).Primary).ToList();
+    var queryCodes = new HashSet<string>(
+        queryUnits.Select(u => DoubleMetaphone.Encode(u).Primary).Where(code => code.Length > 0),
+        StringComparer.Ordinal);
+    var tokenVerdicts = new Dictionary<string, bool>(StringComparer.Ordinal);
     var hits = new List<IConcept>();
     foreach (var candidate in pool)
     {
       if (matched.Contains(AutocompleteFrequency.ScoreKey(candidate))) continue;
-      var tokens = AutocompleteTokens.Tokenize(candidate.Name ?? string.Empty);
-      if (MatchesAnyToken(queryUnits, queryCodes, tokens)) hits.Add(candidate);
+      foreach (var token in AutocompleteTokens.Tokenize(candidate.Name ?? string.Empty))
+      {
+        if (!tokenVerdicts.TryGetValue(token, out var verdict))
+        {
+          verdict = MatchesToken(queryUnits, queryCodes, token);
+          tokenVerdicts[token] = verdict;
+        }
+        if (verdict)
+        {
+          hits.Add(candidate);
+          break;
+        }
+      }
     }
     return hits;
   }
 
-  private static bool MatchesAnyToken(
+  private static bool MatchesToken(
       IReadOnlyList<string> queryUnits,
-      IReadOnlyList<string> queryCodes,
-      IReadOnlyList<string> candidateTokens)
+      HashSet<string> queryCodes,
+      string token)
   {
-    for (var u = 0; u < queryUnits.Count; u++)
+    foreach (var unit in queryUnits)
     {
-      var unit = queryUnits[u];
-      if (unit.Length == 0) continue;
       var threshold = ThresholdForLength(unit.Length);
-      var code = queryCodes[u];
-      foreach (var token in candidateTokens)
-      {
-        if (token.Length == 0) continue;
-        if (DamerauOsa.Distance(unit, token, threshold) <= threshold) return true;
-        if (code.Length > 0 && DoubleMetaphone.Encode(token).Primary == code) return true;
-      }
+      if (DamerauOsa.Distance(unit, token, threshold) <= threshold) return true;
     }
-    return false;
+    return queryCodes.Contains(DoubleMetaphone.Encode(token).Primary);
   }
 }

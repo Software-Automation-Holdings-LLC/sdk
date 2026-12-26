@@ -174,6 +174,16 @@ const MAX_LIMIT = 250;
 const FUZZY_FALLBACK_THRESHOLD = 1;
 
 /**
+ * Query budget, in characters and in words. The longest name in the bundled
+ * catalog is 184 characters and 21 words, so a query past either bound cannot
+ * be a name being typed and yields no suggestions. Both are checked before
+ * any per-candidate work: the fuzzy fallback costs query words × catalog
+ * tokens, and the suggestion limit only applies after it.
+ */
+const MAX_QUERY_LENGTH = 256;
+const MAX_QUERY_WORDS = 24;
+
+/**
  * Edit-distance ceiling for the autocomplete fuzzy band, by query-unit
  * length. Deliberately one wider than {@link FuzzyMatchAlgorithm}'s
  * single-result band in the medium range: autocomplete shows a RANKED LIST
@@ -198,7 +208,7 @@ function rankSync(
   fuzzy: boolean,
 ): Suggestion[] {
   const limit = Math.min(options.limit, MAX_LIMIT);
-  if (limit <= 0) return [];
+  if (limit <= 0 || query.trim().length > MAX_QUERY_LENGTH) return [];
   // make_key form: uppercase, strip ALL non-alphanumeric. This is what the
   // engine matches on server-side, so `crohns` must reach `Crohn's Disease`
   // — the literal `(`-only strip below leaves the apostrophe in and breaks it.
@@ -216,6 +226,7 @@ function rankSync(
   const queryUpper = query.toUpperCase();
   const queryClean = queryUpper.replace(/\(/g, "");
   const queryTokens = tokenize(query);
+  if (queryTokens.length > MAX_QUERY_WORDS) return [];
 
   const kindFilter = options.kinds.length > 0 ? new Set(options.kinds) : undefined;
   const inKind = (c: Concept): boolean => !kindFilter || kindFilter.has(c.kind);
@@ -386,6 +397,10 @@ function flattenAlphabetical(groups: Concept[][]): Concept[] {
  * a long name (`CROHNSDISEASE`). The query is itself tokenized so a fuzzy
  * multi-word query degrades gracefully. Reuses the same primitives as
  * {@link FuzzyMatchAlgorithm} for cross-language and intra-SDK parity.
+ *
+ * Catalog names share most of their tokens (`ACID`, `HYDROCHLORIDE`), so each
+ * distinct token is judged once per call: one phonetic encoding and one
+ * distance check per query unit, whatever the number of names it appears in.
  */
 function collectFuzzy(
   queryKey: string,
@@ -398,34 +413,38 @@ function collectFuzzy(
   // A single-token query fuzzes on its make_key form; a multi-word query
   // fuzzes each word independently and accepts on any single word hit.
   const queryUnits = queryTokens.length > 1 ? queryTokens : [queryKey];
-  const queryCodes = queryUnits.map((u) => doubleMetaphone(u).primary);
+  const queryCodes = new Set(queryUnits.map((u) => doubleMetaphone(u).primary).filter(Boolean));
+  const tokenVerdicts = new Map<string, boolean>();
   const hits: Concept[] = [];
   for (const c of candidates) {
     if (!inKind(c)) continue;
     const key = c.id ?? `__unknown:${c.inputText}:${c.name}`;
     if (alreadyMatched.has(key)) continue;
-    if (fuzzyMatchesAnyToken(queryUnits, queryCodes, tokenize(c.name))) hits.push(c);
+    for (const token of tokenize(c.name)) {
+      let verdict = tokenVerdicts.get(token);
+      if (verdict === undefined) {
+        verdict = fuzzyMatchesToken(queryUnits, queryCodes, token);
+        tokenVerdicts.set(token, verdict);
+      }
+      if (verdict) {
+        hits.push(c);
+        break;
+      }
+    }
   }
   return hits;
 }
 
-function fuzzyMatchesAnyToken(
+function fuzzyMatchesToken(
   queryUnits: readonly string[],
-  queryCodes: readonly string[],
-  candidateTokens: readonly string[],
+  queryCodes: ReadonlySet<string>,
+  token: string,
 ): boolean {
-  for (let u = 0; u < queryUnits.length; u++) {
-    const unit = queryUnits[u] ?? "";
-    if (unit.length === 0) continue;
+  for (const unit of queryUnits) {
     const threshold = autocompleteFuzzyThreshold(unit.length);
-    const code = queryCodes[u] ?? "";
-    for (const token of candidateTokens) {
-      if (token.length === 0) continue;
-      if (optimalStringAlignmentDistance(unit, token, threshold) <= threshold) return true;
-      if (code.length > 0 && doubleMetaphone(token).primary === code) return true;
-    }
+    if (optimalStringAlignmentDistance(unit, token, threshold) <= threshold) return true;
   }
-  return false;
+  return queryCodes.has(doubleMetaphone(token).primary);
 }
 
 function pushToBucket(map: Map<number, Concept[]>, key: number, c: Concept): void {
