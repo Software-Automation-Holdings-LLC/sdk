@@ -39,21 +39,46 @@ from typing import Any, Literal, Protocol, runtime_checkable
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
-def _contains_phrase(words: list[str], phrase: str) -> bool:
-    """Return True when ``phrase`` appears as a consecutive token run.
+def _longest_key_words(typo_map: Mapping[str, str]) -> int:
+    """Word count of the widest key.
 
-    Mirrors the locked TS ``containsPhrase``: the phrase is whitespace-tokenized
-    and matched as a contiguous subsequence of ``words`` — never as a substring
-    inside a single token.
+    Words carry no whitespace, so a window of n words joins to a string with
+    exactly n-1 spaces: no wider window can equal any key.
     """
-    phrase_words = [w for w in _WHITESPACE_RE.split(phrase) if w]
-    if not phrase_words or len(phrase_words) > len(words):
-        return False
-    last_start = len(words) - len(phrase_words)
-    for start in range(last_start + 1):
-        if words[start : start + len(phrase_words)] == phrase_words:
-            return True
-    return False
+    return max((key.count(" ") + 1 for key in typo_map), default=0)
+
+
+class _PhraseIndex:
+    """Answers whether a phrase appears as a consecutive token run.
+
+    Mirrors the locked TS ``PhraseIndex``: the phrase is whitespace-tokenized
+    and matched as a contiguous subsequence of ``words`` — never as a substring
+    inside a single token. Runs are indexed per phrase length on first ask, so
+    the submit guard costs one lookup per match instead of a rescan of the
+    whole input.
+    """
+
+    __slots__ = ("_runs_by_length", "_words")
+
+    def __init__(self, words: list[str]) -> None:
+        self._words = words
+        self._runs_by_length: dict[int, frozenset[tuple[str, ...]]] = {}
+
+    def contains(self, phrase: str) -> bool:
+        phrase_words = tuple(w for w in _WHITESPACE_RE.split(phrase) if w)
+        if not phrase_words or len(phrase_words) > len(self._words):
+            return False
+        return phrase_words in self._runs_of_length(len(phrase_words))
+
+    def _runs_of_length(self, length: int) -> frozenset[tuple[str, ...]]:
+        runs = self._runs_by_length.get(length)
+        if runs is None:
+            words = self._words
+            runs = frozenset(
+                tuple(words[start : start + length]) for start in range(len(words) - length + 1)
+            )
+            self._runs_by_length[length] = runs
+        return runs
 
 
 AutocorrectMode = Literal["keyup", "submit"]
@@ -141,9 +166,10 @@ class DefaultAutocorrector:
     ``on_applied`` callback fires once per applied correction.
     """
 
-    __slots__ = ("_config",)
+    __slots__ = ("_config", "_max_window_words")
 
     _config: _AutocorrectorConfig
+    _max_window_words: int
 
     def __init__(
         self,
@@ -170,6 +196,7 @@ class DefaultAutocorrector:
             version_tag=version_tag,
             on_applied=on_applied,
         )
+        self._max_window_words = _longest_key_words(typo_map)
 
     @property
     def version_tag(self) -> str | None:
@@ -218,6 +245,7 @@ class DefaultAutocorrector:
         slots: list[str | None] = [None] * len(words)
         consumed: set[int] = set()
         typo_map = self._config.typo_map
+        phrases = _PhraseIndex(words)
         applied: list[tuple[str, str]] = []
 
         # Mirror the JS double-loop. The reference processes larger phrases
@@ -226,8 +254,9 @@ class DefaultAutocorrector:
         # a clamped tail slice shorter than the window is skipped and handled
         # by a later, smaller pass. The windowSize=0 pass is the size-1 sweep
         # that reaches every single word, so descending order still covers the
-        # tail. See the locked TS DefaultAutocorrector.
-        for window_size in range(len(words) - 1, -1, -1):
+        # tail. See the locked TS DefaultAutocorrector. Windows wider than the
+        # widest key cannot match, so the walk stays linear in the input.
+        for window_size in range(min(len(words), self._max_window_words) - 1, -1, -1):
             i = 0
             while i < len(words):
                 window_words = words[i : i + window_size + 1]
@@ -253,8 +282,8 @@ class DefaultAutocorrector:
                     # correction already appears as a consecutive whitespace-
                     # token phrase in the input, NOT when it is merely a
                     # substring inside a single token. Mirrors the locked TS
-                    # ``containsPhrase``.
-                    if _contains_phrase(words, correction.upper()):
+                    # ``PhraseIndex``.
+                    if phrases.contains(correction.upper()):
                         i += 1
                         continue
 

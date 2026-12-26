@@ -89,9 +89,10 @@ type defaultAutocorrectorOptions struct {
 // DefaultAutocorrector is the locked-spec n-gram window implementation.
 // Construct via [NewDefaultAutocorrector]; the zero value is not usable.
 type DefaultAutocorrector struct {
-	typoMap    map[string]string
-	versionTag string
-	onApplied  AutocorrectOnApplied
+	typoMap        map[string]string
+	maxWindowWords int
+	versionTag     string
+	onApplied      AutocorrectOnApplied
 }
 
 // NewDefaultAutocorrector returns a [DefaultAutocorrector] keyed on
@@ -114,10 +115,22 @@ func NewDefaultAutocorrector(typoMap map[string]string, opts ...AutocorrectorOpt
 		copied[strings.ToUpper(k)] = v
 	}
 	return &DefaultAutocorrector{
-		typoMap:    copied,
-		versionTag: resolved.versionTag,
-		onApplied:  resolved.onApplied,
+		typoMap:        copied,
+		maxWindowWords: longestKeyWords(copied),
+		versionTag:     resolved.versionTag,
+		onApplied:      resolved.onApplied,
 	}
+}
+
+// longestKeyWords returns the word count of the widest typo-map key.
+// Words carry no whitespace, so a window of n words joins to a string
+// with exactly n-1 spaces: no wider window can equal any key.
+func longestKeyWords(typoMap map[string]string) int {
+	longest := 0
+	for key := range typoMap {
+		longest = max(longest, strings.Count(key, " ")+1)
+	}
+	return longest
 }
 
 // VersionTag returns the caller-supplied version identifier set via
@@ -139,9 +152,10 @@ func (a *DefaultAutocorrector) Clone(opts ...AutocorrectorOption) *DefaultAutoco
 		}
 	}
 	return &DefaultAutocorrector{
-		typoMap:    a.typoMap,
-		versionTag: resolved.versionTag,
-		onApplied:  resolved.onApplied,
+		typoMap:        a.typoMap,
+		maxWindowWords: a.maxWindowWords,
+		versionTag:     resolved.versionTag,
+		onApplied:      resolved.onApplied,
 	}
 }
 
@@ -167,10 +181,12 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 	result := make([]string, len(words))
 	addedIndices := make(map[int]struct{}, len(words))
 	var spans [][2]int
+	haystack := &submitHaystack{text: upper, words: words, corrector: a}
 
 	// Mirror the JS double-loop: outer over window size minus one
-	// (numWords), inner over start position.
-	for numWords := 0; numWords < len(words); numWords++ {
+	// (numWords), inner over start position. Windows wider than the
+	// widest key cannot match, so the walk stays linear in the input.
+	for numWords := 0; numWords < min(len(words), a.maxWindowWords); numWords++ {
 		for i := range words {
 			end := i + numWords + 1
 			if end > len(words) {
@@ -182,7 +198,7 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 			if !ok {
 				continue
 			}
-			if !shouldApplyCorrection(candidate, correction, upper, mode) {
+			if !shouldApplyCorrection(candidate, correction, haystack, mode) {
 				continue
 			}
 			result[i] = correction
@@ -225,7 +241,7 @@ func (a *DefaultAutocorrector) Correct(_ context.Context, text string, opts Corr
 //     than it. Prevents "ASTHM" → "ASTHMA" while still typing.
 //   - Submit: skip when the input already CONTAINS the correction.
 //     Prevents "HIGH CHOLESTEROL" → "HIGH HIGH CHOLESTEROL".
-func shouldApplyCorrection(input, correction, upperHaystack string, mode AutocorrectMode) bool {
+func shouldApplyCorrection(input, correction string, upperHaystack *submitHaystack, mode AutocorrectMode) bool {
 	upperCorrection := strings.ToUpper(correction)
 	if mode == AutocorrectModeKeyup {
 		if strings.Contains(upperCorrection, input) && len(upperCorrection) > len(input) {
@@ -234,7 +250,46 @@ func shouldApplyCorrection(input, correction, upperHaystack string, mode Autocor
 		return true
 	}
 	// Submit mode.
-	return !strings.Contains(upperHaystack, upperCorrection)
+	return !upperHaystack.contains(upperCorrection)
+}
+
+// submitHaystack answers the submit guard's substring question for one
+// Correct call. The first question gathers every correction a window
+// could raise and finds them all in one pass over the input, so the
+// guard never scans the input once per hit or once per correction.
+type submitHaystack struct {
+	text      string
+	words     []string
+	corrector *DefaultAutocorrector
+	present   map[string]bool
+}
+
+func (h *submitHaystack) contains(upperCorrection string) bool {
+	if h.present == nil {
+		h.present = presentNeedles(h.text, h.corrector.windowCorrections(h.words))
+	}
+	return h.present[upperCorrection]
+}
+
+// windowCorrections returns the uppercased correction of every window
+// that equals a key: every needle the submit guard can be asked about.
+func (a *DefaultAutocorrector) windowCorrections(words []string) []string {
+	seen := make(map[string]struct{})
+	var needles []string
+	for size := 1; size <= min(len(words), a.maxWindowWords); size++ {
+		for i := 0; i+size <= len(words); i++ {
+			correction, ok := a.typoMap[strings.Join(words[i:i+size], " ")]
+			if !ok {
+				continue
+			}
+			needle := strings.ToUpper(correction)
+			if _, dup := seen[needle]; !dup {
+				seen[needle] = struct{}{}
+				needles = append(needles, needle)
+			}
+		}
+	}
+	return needles
 }
 
 // splitWords splits on any whitespace run, mirroring the JS regex

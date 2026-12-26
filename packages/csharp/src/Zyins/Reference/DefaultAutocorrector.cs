@@ -33,6 +33,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
   private static readonly char[] Whitespace = new[] { ' ', '\t', '\n', '\r', '\v', '\f' };
 
   private readonly IReadOnlyDictionary<string, string> _typoMap;
+  private readonly int _maxWindowWords;
   private readonly Action<AutocorrectorAppliedEvent>? _onApplied;
 
   /// <summary>Build with a typoMap. Keys MUST be uppercased ahead of
@@ -47,6 +48,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
       Action<AutocorrectorAppliedEvent>? onApplied = null)
   {
     _typoMap = typoMap ?? throw new ArgumentNullException(nameof(typoMap));
+    _maxWindowWords = LongestKeyWords(typoMap);
     VersionTag = versionTag;
     _onApplied = onApplied;
   }
@@ -75,8 +77,12 @@ public sealed class DefaultAutocorrector : IAutocorrector
 
     var slots = new string?[words.Length];
     var taken = new bool[words.Length];
+    var haystack = new SubmitHaystack(upperText, words, this);
 
-    for (var numWords = 0; numWords < words.Length; numWords++)
+    // Windows wider than the widest key cannot match, so the walk stays
+    // linear in the input.
+    var maxWindow = Math.Min(words.Length, _maxWindowWords);
+    for (var numWords = 0; numWords < maxWindow; numWords++)
     {
       for (var i = 0; i < words.Length; i++)
       {
@@ -84,7 +90,7 @@ public sealed class DefaultAutocorrector : IAutocorrector
         if (end > words.Length) continue;
         var window = string.Join(" ", words, i, numWords + 1);
         if (!_typoMap.TryGetValue(window, out var correction)) continue;
-        if (!ShouldCorrect(window, correction, upperText, mode)) continue;
+        if (!ShouldCorrect(window, correction, haystack, mode)) continue;
 
         slots[i] = correction;
         for (var n = 0; n <= numWords && i + n < words.Length; n++)
@@ -113,7 +119,25 @@ public sealed class DefaultAutocorrector : IAutocorrector
     return sb.ToString();
   }
 
-  private static bool ShouldCorrect(string window, string correction, string upperText, AutocorrectMode mode)
+  /// <summary>Word count of the widest key. Words carry no whitespace,
+  /// so a window of n words joins to a string with exactly n-1 spaces:
+  /// no wider window can equal any key.</summary>
+  private static int LongestKeyWords(IReadOnlyDictionary<string, string> typoMap)
+  {
+    var longest = 0;
+    foreach (var key in typoMap.Keys)
+    {
+      var spaces = 0;
+      foreach (var c in key)
+      {
+        if (c == ' ') spaces++;
+      }
+      longest = Math.Max(longest, spaces + 1);
+    }
+    return longest;
+  }
+
+  private static bool ShouldCorrect(string window, string correction, SubmitHaystack haystack, AutocorrectMode mode)
   {
     if (mode == AutocorrectMode.Keyup)
     {
@@ -124,6 +148,51 @@ public sealed class DefaultAutocorrector : IAutocorrector
     }
     // Submit mode: skip when the upper text already includes the correction
     // verbatim — prevents HIGH CHOLESTEROL → HIGH HIGH CHOLESTEROL.
-    return upperText.IndexOf(correction, StringComparison.Ordinal) < 0;
+    return !haystack.Contains(correction);
+  }
+
+  /// <summary>Every correction a window of <paramref name="words"/> can
+  /// raise: the needles the submit guard can be asked about.</summary>
+  private HashSet<string> WindowCorrections(string[] words)
+  {
+    var corrections = new HashSet<string>(StringComparer.Ordinal);
+    var maxWindow = Math.Min(words.Length, _maxWindowWords);
+    for (var size = 1; size <= maxWindow; size++)
+    {
+      for (var i = 0; i + size <= words.Length; i++)
+      {
+        if (_typoMap.TryGetValue(string.Join(" ", words, i, size), out var correction))
+        {
+          corrections.Add(correction);
+        }
+      }
+    }
+    return corrections;
+  }
+
+  /// <summary>Answers the submit guard's substring question for one
+  /// <see cref="Correct"/> call. The first question gathers every
+  /// correction a window can raise and finds them all in one pass over the
+  /// input, so the guard never scans the input once per hit or once per
+  /// correction.</summary>
+  private sealed class SubmitHaystack
+  {
+    private readonly string _text;
+    private readonly string[] _words;
+    private readonly DefaultAutocorrector _corrector;
+    private HashSet<string>? _present;
+
+    public SubmitHaystack(string text, string[] words, DefaultAutocorrector corrector)
+    {
+      _text = text;
+      _words = words;
+      _corrector = corrector;
+    }
+
+    public bool Contains(string correction)
+    {
+      _present ??= PresentNeedles.In(_text, _corrector.WindowCorrections(_words));
+      return _present.Contains(correction);
+    }
   }
 }

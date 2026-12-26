@@ -104,6 +104,7 @@ export interface DefaultAutocorrectorOptions {
  */
 export declare class DefaultAutocorrector implements Autocorrector {
     private readonly typoMap;
+    private readonly maxWindowWords;
     private readonly _versionTag;
     private readonly _onApplied;
     constructor(opts: DefaultAutocorrectorOptions);

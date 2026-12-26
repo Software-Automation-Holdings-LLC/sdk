@@ -22,10 +22,12 @@
  */
 export class DefaultAutocorrector {
     typoMap;
+    maxWindowWords;
     _versionTag;
     _onApplied;
     constructor(opts) {
         this.typoMap = opts.typoMap;
+        this.maxWindowWords = longestKeyWords(opts.typoMap);
         this._versionTag = opts.versionTag;
         this._onApplied = opts.onApplied;
     }
@@ -61,10 +63,13 @@ export class DefaultAutocorrector {
             return words.join(" ") + trailingWhitespace;
         const result = Array.from({ length: words.length });
         const consumed = new Set();
+        const phrases = new PhraseIndex(words);
         let changed = false;
         // Process larger phrases first while keeping each pass to its exact
         // n-gram size; shorter tail slices are handled by later passes.
-        for (let windowSize = words.length - 1; windowSize >= 0; windowSize--) {
+        // Windows wider than the widest key cannot match, so the walk stays
+        // linear in the input.
+        for (let windowSize = Math.min(words.length, this.maxWindowWords) - 1; windowSize >= 0; windowSize--) {
             for (let i = 0; i < words.length; i++) {
                 const ngram = words.slice(i, i + windowSize + 1);
                 if (ngram.length !== windowSize + 1)
@@ -76,7 +81,7 @@ export class DefaultAutocorrector {
                 const correctionUpper = correction.toUpperCase();
                 const shouldCorrect = options.mode === "keyup"
                     ? !(correctionUpper.includes(key) && correctionUpper.length > key.length)
-                    : !containsPhrase(words, correctionUpper);
+                    : !phrases.contains(correctionUpper);
                 if (!shouldCorrect)
                     continue;
                 if (result[i] !== undefined)
@@ -129,16 +134,47 @@ export class DefaultAutocorrector {
         });
     }
 }
-function containsPhrase(words, phrase) {
-    const phraseWords = phrase.split(/\s+/).filter((w) => w !== "");
-    if (phraseWords.length === 0 || phraseWords.length > words.length)
-        return false;
-    for (let start = 0; start <= words.length - phraseWords.length; start++) {
-        const matches = phraseWords.every((word, offset) => words[start + offset] === word);
-        if (matches)
-            return true;
+/**
+ * Word count of the widest key. Words carry no whitespace, so a window
+ * of n words joins to a string with exactly n-1 spaces: no wider window
+ * can equal any key.
+ */
+function longestKeyWords(typoMap) {
+    let longest = 0;
+    for (const key of typoMap.keys()) {
+        longest = Math.max(longest, key.split(" ").length);
     }
-    return false;
+    return longest;
+}
+/**
+ * Answers "does this phrase appear as a consecutive token run of the
+ * input?" — never a substring inside a single token. Runs are indexed
+ * per phrase length on first ask, so the submit guard costs one lookup
+ * per match instead of a rescan of the whole input.
+ */
+class PhraseIndex {
+    words;
+    runsByLength = new Map();
+    constructor(words) {
+        this.words = words;
+    }
+    contains(phrase) {
+        const phraseWords = phrase.split(/\s+/).filter((w) => w !== "");
+        if (phraseWords.length === 0 || phraseWords.length > this.words.length)
+            return false;
+        return this.runsOfLength(phraseWords.length).has(phraseWords.join(" "));
+    }
+    runsOfLength(length) {
+        const cached = this.runsByLength.get(length);
+        if (cached !== undefined)
+            return cached;
+        const runs = new Set();
+        for (let start = 0; start + length <= this.words.length; start++) {
+            runs.add(this.words.slice(start, start + length).join(" "));
+        }
+        this.runsByLength.set(length, runs);
+        return runs;
+    }
 }
 function windowOverlapsConsumed(consumed, start, length) {
     for (let offset = 0; offset < length; offset++) {

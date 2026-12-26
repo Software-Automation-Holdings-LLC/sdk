@@ -108,11 +108,13 @@ export interface DefaultAutocorrectorOptions {
  */
 export class DefaultAutocorrector implements Autocorrector {
   private readonly typoMap: ReadonlyMap<string, string>;
+  private readonly maxWindowWords: number;
   private readonly _versionTag: string | undefined;
   private readonly _onApplied: ((event: AutocorrectAppliedEvent) => void) | undefined;
 
   constructor(opts: DefaultAutocorrectorOptions) {
     this.typoMap = opts.typoMap;
+    this.maxWindowWords = longestKeyWords(opts.typoMap);
     this._versionTag = opts.versionTag;
     this._onApplied = opts.onApplied;
   }
@@ -148,11 +150,14 @@ export class DefaultAutocorrector implements Autocorrector {
     if (this.typoMap.size === 0) return words.join(" ") + trailingWhitespace;
     const result: (string | undefined)[] = Array.from<string | undefined>({ length: words.length });
     const consumed = new Set<number>();
+    const phrases = new PhraseIndex(words);
     let changed = false;
 
     // Process larger phrases first while keeping each pass to its exact
     // n-gram size; shorter tail slices are handled by later passes.
-    for (let windowSize = words.length - 1; windowSize >= 0; windowSize--) {
+    // Windows wider than the widest key cannot match, so the walk stays
+    // linear in the input.
+    for (let windowSize = Math.min(words.length, this.maxWindowWords) - 1; windowSize >= 0; windowSize--) {
       for (let i = 0; i < words.length; i++) {
         const ngram = words.slice(i, i + windowSize + 1);
         if (ngram.length !== windowSize + 1) continue;
@@ -164,7 +169,7 @@ export class DefaultAutocorrector implements Autocorrector {
         const correctionUpper = correction.toUpperCase();
         const shouldCorrect = options.mode === "keyup"
           ? !(correctionUpper.includes(key) && correctionUpper.length > key.length)
-          : !containsPhrase(words, correctionUpper);
+          : !phrases.contains(correctionUpper);
 
         if (!shouldCorrect) continue;
         if (result[i] !== undefined) continue;
@@ -220,14 +225,49 @@ export class DefaultAutocorrector implements Autocorrector {
   }
 }
 
-function containsPhrase(words: readonly string[], phrase: string): boolean {
-  const phraseWords = phrase.split(/\s+/).filter((w) => w !== "");
-  if (phraseWords.length === 0 || phraseWords.length > words.length) return false;
-  for (let start = 0; start <= words.length - phraseWords.length; start++) {
-    const matches = phraseWords.every((word, offset) => words[start + offset] === word);
-    if (matches) return true;
+/**
+ * Word count of the widest key. Words carry no whitespace, so a window
+ * of n words joins to a string with exactly n-1 spaces: no wider window
+ * can equal any key.
+ */
+function longestKeyWords(typoMap: ReadonlyMap<string, string>): number {
+  let longest = 0;
+  for (const key of typoMap.keys()) {
+    longest = Math.max(longest, key.split(" ").length);
   }
-  return false;
+  return longest;
+}
+
+/**
+ * Answers "does this phrase appear as a consecutive token run of the
+ * input?" — never a substring inside a single token. Runs are indexed
+ * per phrase length on first ask, so the submit guard costs one lookup
+ * per match instead of a rescan of the whole input.
+ */
+class PhraseIndex {
+  private readonly words: readonly string[];
+  private readonly runsByLength = new Map<number, ReadonlySet<string>>();
+
+  constructor(words: readonly string[]) {
+    this.words = words;
+  }
+
+  contains(phrase: string): boolean {
+    const phraseWords = phrase.split(/\s+/).filter((w) => w !== "");
+    if (phraseWords.length === 0 || phraseWords.length > this.words.length) return false;
+    return this.runsOfLength(phraseWords.length).has(phraseWords.join(" "));
+  }
+
+  private runsOfLength(length: number): ReadonlySet<string> {
+    const cached = this.runsByLength.get(length);
+    if (cached !== undefined) return cached;
+    const runs = new Set<string>();
+    for (let start = 0; start + length <= this.words.length; start++) {
+      runs.add(this.words.slice(start, start + length).join(" "));
+    }
+    this.runsByLength.set(length, runs);
+    return runs;
+  }
 }
 
 function windowOverlapsConsumed(
